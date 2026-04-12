@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import OnboardingForm from '@/components/onboarding/OnboardingForm'
+import PageTransition from '@/components/medemo/PageTransition'
 
 export default async function OnboardingPage() {
   const supabase = await createClient()
@@ -28,9 +29,11 @@ export default async function OnboardingPage() {
   const fullName = profile?.full_name ?? user.user_metadata?.full_name ?? ''
 
   return (
-    <OnboardingForm
-      userId={user.id}
-      initialFullName={fullName}
-    />
+    <PageTransition>
+      <OnboardingForm
+        userId={user.id}
+        initialFullName={fullName}
+      />
+    </PageTransition>
   )
 }

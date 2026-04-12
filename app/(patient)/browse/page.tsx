@@ -1,28 +1,53 @@
 import { createClient } from '@/lib/supabase/server'
-import { redirect } from 'next/navigation'
+import Navbar from '@/components/medemo/Navbar'
+import BrowseClient from './BrowseClient'
+import PageTransition from '@/components/medemo/PageTransition'
+
+type DoctorRow = {
+  id: string
+  specialty: string | null
+  clinic_name: string | null
+  location: string | null
+  bedside_manner: string | null
+  intro_video_url: string | null
+  profiles: { full_name: string | null } | null
+}
 
 export default async function BrowsePage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
 
-  if (!user) redirect('/login')
+  const { data: doctors } = await supabase
+    .from('doctor_profiles')
+    .select(`
+      id,
+      specialty,
+      clinic_name,
+      location,
+      bedside_manner,
+      intro_video_url,
+      profiles!user_id(full_name)
+    `)
+    .eq('is_published', true)
+    .eq('onboarding_completed', true)
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single()
-
-  if (profile?.role !== 'patient') redirect('/onboarding')
+  const safeDocts: DoctorRow[] = (doctors ?? []).map((d) => ({
+    id: d.id,
+    specialty: d.specialty,
+    clinic_name: d.clinic_name,
+    location: d.location,
+    bedside_manner: d.bedside_manner,
+    intro_video_url: d.intro_video_url,
+    profiles: Array.isArray(d.profiles)
+      ? (d.profiles[0] as { full_name: string | null } | null) ?? null
+      : (d.profiles as unknown as { full_name: string | null } | null),
+  }))
 
   return (
-    <div className="flex min-h-screen items-center justify-center">
-      <div className="text-center">
-        <h1 className="text-2xl font-semibold">Browse Doctors</h1>
-        <p className="mt-2 text-muted-foreground">
-          Welcome, {user.user_metadata?.full_name ?? user.email}. Doctor listings coming in Phase 2.
-        </p>
+    <PageTransition>
+      <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--md-bg)' }}>
+        <Navbar />
+        <BrowseClient doctors={safeDocts} />
       </div>
-    </div>
+    </PageTransition>
   )
 }

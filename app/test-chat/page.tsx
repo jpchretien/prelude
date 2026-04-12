@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef } from 'react'
+import PageTransition from '@/components/medemo/PageTransition'
 
 type Message = {
   role: 'user' | 'assistant'
@@ -93,6 +94,7 @@ export default function TestChatPage() {
   }
 
   return (
+    <PageTransition>
     <div style={{ fontFamily: 'monospace', maxWidth: 700, margin: '40px auto', padding: '0 16px' }}>
       <h1>Chat API Test</h1>
 
@@ -161,5 +163,6 @@ export default function TestChatPage() {
         </button>
       </div>
     </div>
+    </PageTransition>
   )
 }

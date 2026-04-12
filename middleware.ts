@@ -31,7 +31,8 @@ export async function middleware(request: NextRequest) {
 
   const { pathname } = request.nextUrl
 
-  const protectedPaths = ['/onboarding', '/browse', '/dashboard']
+  // /browse, /doctor, /demo are publicly accessible per Phase 3 spec
+  const protectedPaths = ['/onboarding', '/dashboard']
   const isProtected = protectedPaths.some((p) => pathname.startsWith(p))
 
   if (!user && isProtected) {
