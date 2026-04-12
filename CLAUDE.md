@@ -123,3 +123,142 @@ Get these from your Supabase project settings under API.
 - [ ] RLS enabled on all tables with correct policies
 - [ ] Schema tables created in Supabase
 - [ ] Code pushed to GitHub
+
+# MeDemo — CLAUDE.md (Phase 2)
+
+## Context
+Phase 1 is complete. We have:
+- Next.js 14+ with TypeScript and Tailwind
+- Supabase connected with Auth
+- Two user roles: doctor and patient
+- Protected routes with middleware
+- Placeholder pages at /onboarding (doctor) and /browse (patient)
+- Database tables: profiles, doctor_profiles, patient_profiles with RLS enabled
+
+## Phase 2 Goal
+Build the doctor onboarding flow. When a doctor signs up and lands on /onboarding,
+they complete a structured multi-step form that captures everything needed to build
+their AI persona in Phase 3. At the end, their profile is saved to the database.
+
+## Multi-Step Form Structure
+Build this as a step-by-step flow, one section per screen. Show a progress bar
+at the top. Doctor cannot skip steps.
+
+### Step 1 — Basic Information
+- Full name (pre-filled from auth if available)
+- Medical specialty (dropdown: Cardiology, Oncology, Psychiatry, Pediatrics,
+  Internal Medicine, Family Medicine, Orthopedics, Neurology, Dermatology, Other)
+- Clinic or hospital name
+- City and state
+- Years in practice (number input)
+- Profile photo upload (optional)
+
+### Step 2 — Communication Style
+These are the inputs that will train the AI persona. All fields are required.
+- How would you describe your bedside manner? (textarea)
+  Prompt: "How do patients typically describe the way you communicate with them?"
+- How do you explain complex medical concepts to patients? (textarea)
+  Prompt: "Walk us through how you would explain a new diagnosis to a patient
+  with no medical background."
+- How do you handle patient anxiety or fear? (textarea)
+  Prompt: "Describe how you approach a patient who is scared or resistant
+  to treatment."
+- What is your philosophy on patient involvement in their own care? (textarea)
+  Prompt: "How much do you involve patients in decision-making about their
+  treatment plan?"
+
+### Step 3 — Patient Interaction Examples
+- Describe a typical first appointment with a new patient (textarea)
+  Prompt: "Walk us through what a patient should expect in their first visit
+  with you, from the moment they walk in."
+- Describe a time you helped a hesitant patient feel comfortable (textarea)
+  Prompt: "Share an example of how you built trust with a patient who was
+  skeptical or nervous — no names or identifying details."
+- What do you want patients to feel when they leave your office? (textarea)
+
+### Step 4 — Media Uploads
+- Introduction video upload (required)
+  Label: "Record a 1-3 minute video introducing yourself to prospective patients.
+  Speak naturally — this is how patients will get to know you."
+  Accepted formats: mp4, mov, webm. Max size: 500MB.
+- Additional documents (optional, max 3 files)
+  Label: "Upload any additional materials that reflect your practice — a patient
+  welcome letter, a treatment philosophy document, etc."
+  Accepted formats: pdf, docx. Max size: 10MB each.
+  No PHI — do not upload anything containing patient information.
+
+### Step 5 — Review & Submit
+- Show a read-only summary of all entered information
+- Checklist confirming:
+  [ ] I confirm this information does not contain any patient health information (PHI)
+  [ ] I confirm this video was recorded by me and I consent to its use in MeDemo
+  [ ] I understand my AI demo will be built from this information
+- Submit button saves everything to the database and sets is_published = false
+- After submit, redirect to /dashboard (new placeholder page)
+
+## File Storage
+Use Supabase Storage for all uploaded files.
+- Create a bucket called doctor-media
+- Folder structure: doctor-media/{user_id}/video/{filename}
+- Folder structure: doctor-media/{user_id}/documents/{filename}
+- Store the file URLs in the database after upload
+- Apply storage RLS so doctors can only access their own files
+
+## Database Updates
+Add these columns to doctor_profiles:
+- years_in_practice (integer)
+- bedside_manner (text)
+- explains_complex_concepts (text)
+- handles_patient_anxiety (text)
+- patient_involvement_philosophy (text)
+- typical_first_appointment (text)
+- hesitant_patient_example (text)
+- patient_departure_feeling (text)
+- intro_video_url (text, nullable)
+- additional_document_urls (text[], nullable)
+- onboarding_completed (boolean, default false)
+- onboarding_completed_at (timestamp, nullable)
+
+## New Page
+Add /dashboard as a placeholder for doctors after onboarding completes.
+Just a heading that says "Your profile is under review" for now.
+
+## Validation Rules
+- All text fields: minimum 100 characters, maximum 1000 characters
+- Video: required before submission
+- PHI checkbox: must be checked to submit
+- Consent checkbox: must be checked to submit
+
+## UI Notes
+- Use shadcn/ui components throughout — no raw HTML forms
+- Progress bar at top showing current step out of 5
+- Back and Next buttons on each step
+- Show character count on all textareas
+- Disable Next button until all required fields in current step are filled
+- On file upload, show upload progress and filename after upload completes
+- Keep design clean and minimal — this will be restyled in a later phase
+
+## Security Notes
+- Validate file types and sizes on both client and server
+- Never expose other doctors' storage buckets
+- Remind user on Step 4 that PHI must not be uploaded
+- The SERVICE_ROLE_KEY must not be used in any frontend code
+
+## What NOT to Build in Phase 2
+- No AI persona generation yet
+- No patient-facing preview of the profile
+- No publishing or going live functionality
+- No editing of a submitted profile yet (Phase 4+)
+- No dashboard functionality beyond the placeholder
+
+## Definition of Done for Phase 2
+- [ ] Doctor can complete all 5 steps without errors
+- [ ] All form data saves correctly to doctor_profiles in Supabase
+- [ ] Video and documents upload to Supabase Storage with correct folder structure
+- [ ] File URLs saved to database after upload
+- [ ] RLS confirmed — doctors cannot access other doctors' files
+- [ ] onboarding_completed flips to true on submit
+- [ ] Doctor redirected to /dashboard placeholder after submit
+- [ ] Form validates all required fields before allowing progression
+- [ ] PHI warning visible on Step 4
+- [ ] Code pushed to GitHub
