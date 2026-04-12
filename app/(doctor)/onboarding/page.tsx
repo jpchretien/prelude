@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import OnboardingForm from '@/components/onboarding/OnboardingForm'
 
 export default async function OnboardingPage() {
   const supabase = await createClient()
@@ -9,20 +10,27 @@ export default async function OnboardingPage() {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('role')
+    .select('role, full_name')
     .eq('id', user.id)
     .single()
 
   if (profile?.role !== 'doctor') redirect('/browse')
 
+  // If they already completed onboarding, send them to dashboard
+  const { data: doctorProfile } = await supabase
+    .from('doctor_profiles')
+    .select('onboarding_completed')
+    .eq('user_id', user.id)
+    .single()
+
+  if (doctorProfile?.onboarding_completed) redirect('/dashboard')
+
+  const fullName = profile?.full_name ?? user.user_metadata?.full_name ?? ''
+
   return (
-    <div className="flex min-h-screen items-center justify-center">
-      <div className="text-center">
-        <h1 className="text-2xl font-semibold">Doctor Onboarding</h1>
-        <p className="mt-2 text-muted-foreground">
-          Welcome, Dr. {user.user_metadata?.full_name ?? user.email}. Onboarding form coming in Phase 2.
-        </p>
-      </div>
-    </div>
+    <OnboardingForm
+      userId={user.id}
+      initialFullName={fullName}
+    />
   )
 }
