@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import OnboardingForm from '@/components/onboarding/OnboardingForm'
-import PageTransition from '@/components/medemo/PageTransition'
+import PageTransition from '@/components/prelude/PageTransition'
 
 export default async function OnboardingPage() {
   const supabase = await createClient()

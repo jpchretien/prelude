@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { motion } from 'framer-motion'
-import Navbar from '@/components/medemo/Navbar'
-import PageTransition from '@/components/medemo/PageTransition'
+import Navbar from '@/components/prelude/Navbar'
+import PageTransition from '@/components/prelude/PageTransition'
 
 /* ─── Animated blob background ─────────────────────────── */
 function BlobBg() {
@@ -663,7 +663,7 @@ export default function LandingPage() {
                   Maria T.
                 </div>
                 <div className="text-xs" style={{ color: 'var(--md-text-secondary)', fontFamily: 'var(--font-plus-jakarta)' }}>
-                  MeDemo beta user
+                  Prelude beta user
                 </div>
               </div>
             </div>
@@ -727,9 +727,9 @@ export default function LandingPage() {
       >
         <div className="max-w-5xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3">
           <span style={{ fontFamily: 'var(--font-lora)', fontWeight: 600, color: 'var(--md-text)' }}>
-            MeDemo
+            Prelude
           </span>
-          <span>© 2026 MeDemo. For demonstration purposes only — not a medical service.</span>
+          <span>© 2026 Prelude. For demonstration purposes only — not a medical service.</span>
           <div className="flex gap-5">
             <Link href="/signup" className="hover:opacity-70 transition-opacity" style={{ color: 'inherit', textDecoration: 'none' }}>
               For doctors

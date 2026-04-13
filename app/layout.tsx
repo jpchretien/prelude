@@ -21,7 +21,8 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "MeDemo — Meet your doctor before you book",
+  metadataBase: new URL("https://prelude.studio"),
+  title: "Prelude — Meet your doctor before you book",
   description:
     "Try a real conversation with an AI version of your doctor. No commitment. No pressure. Just clarity.",
 }

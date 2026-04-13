@@ -1,7 +1,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
+import Navbar from '@/components/prelude/Navbar'
 import DemoClient from './DemoClient'
-import PageTransition from '@/components/medemo/PageTransition'
+import PageTransition from '@/components/prelude/PageTransition'
 
 interface Props {
   params: Promise<{ doctorId: string }>
@@ -35,14 +36,25 @@ export default async function DemoPage({ params }: Props) {
 
   return (
     <PageTransition>
-      <DemoClient
-        doctorId={doctorId}
-        doctorName={name}
-        specialty={data.specialty ?? 'General Practice'}
-        clinicName={data.clinic_name}
-        location={data.location}
-        bedsideManner={data.bedside_manner}
-      />
+      <div
+        style={{
+          height: '100vh',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+          backgroundColor: 'var(--md-bg)',
+        }}
+      >
+        <Navbar />
+        <DemoClient
+          doctorId={doctorId}
+          doctorName={name}
+          specialty={data.specialty ?? 'General Practice'}
+          clinicName={data.clinic_name ?? null}
+          location={data.location ?? null}
+          bedsideManner={data.bedside_manner ?? null}
+        />
+      </div>
     </PageTransition>
   )
 }

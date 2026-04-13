@@ -828,7 +828,7 @@ export default function OnboardingForm({ userId, initialFullName }: Props) {
               onCheckedChange={(v) => set('confirmConsent', Boolean(v))}
             />
             <Label htmlFor="confirmConsent" className="leading-snug cursor-pointer">
-              I confirm this video was recorded by me and I consent to its use in MeDemo
+              I confirm this video was recorded by me and I consent to its use in Prelude
             </Label>
           </div>
           <div className="flex items-start gap-3">

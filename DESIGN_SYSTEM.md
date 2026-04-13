@@ -1,11 +1,11 @@
-# MeDemo Design System
+# Prelude Design System
 
 This file is referenced by all phases from Phase 3 onward.
 Claude Code must read this before building any patient-facing
 or doctor-facing UI.
 
 ## The Feeling
-Warm, alive, and human. A patient landing on MeDemo should feel
+Warm, alive, and human. A patient landing on Prelude should feel
 welcomed, not processed. Think: a bright waiting room with natural
 light and someone at the front desk who actually smiles. The
 opposite of every cold, gray healthcare website that exists.
@@ -162,7 +162,7 @@ and doctor cards:
 - Color: always matches the nearest palette color, never pure black
 
 ## Loading Screen — Doctor Sprites
-This is MeDemo's signature moment. No spinners, ever.
+This is Prelude's signature moment. No spinners, ever.
 
 A soft illustrated doctor sprite appears centered on a warm
 cream background. Sprites rotate through specialties as loading

@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
-import Navbar from '@/components/medemo/Navbar'
+import Navbar from '@/components/prelude/Navbar'
 import BrowseClient from './BrowseClient'
-import PageTransition from '@/components/medemo/PageTransition'
+import PageTransition from '@/components/prelude/PageTransition'
 
 type DoctorRow = {
   id: string

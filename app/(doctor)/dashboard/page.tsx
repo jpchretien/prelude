@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
-import PageTransition from '@/components/medemo/PageTransition'
+import PageTransition from '@/components/prelude/PageTransition'
 
 export default async function DashboardPage() {
   const supabase = await createClient()

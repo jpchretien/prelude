@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { createClient } from '@/lib/supabase/client'
-import PageTransition from '@/components/medemo/PageTransition'
+import Navbar from '@/components/prelude/Navbar'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -20,35 +20,40 @@ export default function LoginPage() {
     setLoading(true)
 
     const supabase = createClient()
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+    const { data, error: signInError } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    })
 
-    if (error) {
-      setError(error.message)
+    if (signInError) {
+      setError(signInError.message)
       setLoading(false)
       return
     }
 
-    // Fetch role from profiles table
     const { data: profile } = await supabase
       .from('profiles')
       .select('role')
       .eq('id', data.user.id)
       .single()
 
-    if (profile?.role === 'doctor') {
-      router.push('/onboarding')
-    } else {
-      router.push('/browse')
-    }
+    router.push(profile?.role === 'doctor' ? '/onboarding' : '/browse')
   }
 
   return (
-    <PageTransition>
     <div
-      className="relative flex min-h-screen items-center justify-center px-4 overflow-hidden"
-      style={{ backgroundColor: '#FDFAF6' }}
+      style={{
+        minHeight: '100vh',
+        backgroundColor: '#FDFAF6',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+        position: 'relative',
+      }}
     >
-      {/* Background blobs */}
+      <Navbar />
+
+      {/* Animated background blobs */}
       <motion.div
         className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full"
         style={{ background: 'radial-gradient(circle, rgba(61,189,181,0.16) 0%, transparent 70%)' }}
@@ -63,105 +68,185 @@ export default function LoginPage() {
       />
       <motion.div
         className="pointer-events-none absolute top-1/3 -left-10 h-52 w-52 rounded-full"
-        style={{ background: 'radial-gradient(circle, rgba(244,115,106,0.09) 0%, transparent 70%)' }}
+        style={{ background: 'radial-gradient(circle, rgba(167,139,202,0.11) 0%, transparent 70%)' }}
         animate={{ x: [0, 6, -4, 0], y: [0, -8, 10, 0], scale: [1, 1.02, 0.99, 1] }}
         transition={{ duration: 15, ease: 'easeInOut', repeat: Infinity, delay: 4 }}
       />
 
-      {/* Form card */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        className="relative z-10 w-full max-w-md"
+      {/* Centered form area */}
+      <div
+        style={{
+          flex: 1,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '40px 16px',
+          position: 'relative',
+          zIndex: 1,
+        }}
       >
-        <div
-          className="w-full rounded-[20px] bg-white p-8"
-          style={{ boxShadow: '0 8px 32px rgba(61, 189, 181, 0.12), 0 2px 8px rgba(0,0,0,0.06)' }}
+        {/* Card — fade-in slide-up */}
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+          style={{ width: '100%', maxWidth: '440px' }}
         >
-          {/* Heading */}
-          <div className="mb-6">
-            <h1
-              className="text-2xl font-semibold tracking-tight"
-              style={{ fontFamily: 'var(--font-lora)', color: '#2D2D2D' }}
-            >
-              Sign in to MeDemo
-            </h1>
-            <p className="mt-1 text-sm" style={{ color: '#6B6B6B' }}>
-              Enter your credentials to continue
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Email */}
-            <div className="space-y-1.5">
-              <label htmlFor="email" className="text-sm font-medium" style={{ color: '#2D2D2D' }}>
-                Email
-              </label>
-              <input
-                id="email"
-                type="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="auth-input w-full"
-              />
-            </div>
-
-            {/* Password */}
-            <div className="space-y-1.5">
-              <label htmlFor="password" className="text-sm font-medium" style={{ color: '#2D2D2D' }}>
-                Password
-              </label>
-              <input
-                id="password"
-                type="password"
-                placeholder="Your password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                className="auth-input w-full"
-              />
-            </div>
-
-            {error && (
-              <motion.p
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="text-sm"
-                style={{ color: '#F4736A' }}
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              borderRadius: '20px',
+              padding: '36px 32px',
+              boxShadow: '0 8px 32px rgba(61,189,181,0.12), 0 2px 8px rgba(0,0,0,0.05)',
+            }}
+          >
+            {/* Heading */}
+            <div style={{ marginBottom: '28px' }}>
+              <h1
+                style={{
+                  fontFamily: 'var(--font-lora)',
+                  fontSize: '26px',
+                  fontWeight: 600,
+                  color: '#2D2D2D',
+                  marginBottom: '6px',
+                  lineHeight: 1.25,
+                }}
               >
-                {error}
-              </motion.p>
-            )}
+                Welcome back
+              </h1>
+              <p
+                style={{
+                  fontFamily: 'var(--font-plus-jakarta)',
+                  fontSize: '14px',
+                  color: '#6B6B6B',
+                  lineHeight: 1.5,
+                }}
+              >
+                Sign in to your Prelude account
+              </p>
+            </div>
 
-            {/* Submit */}
-            <motion.button
-              type="submit"
-              disabled={loading}
-              whileHover={{ y: -2, boxShadow: '0 8px 24px rgba(244,115,106,0.40)' }}
-              whileTap={{ scale: 0.98 }}
-              className="w-full rounded-full py-3 text-sm font-semibold text-white disabled:opacity-60"
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+
+              {/* Email */}
+              <div>
+                <label
+                  htmlFor="email"
+                  style={{
+                    display: 'block',
+                    fontFamily: 'var(--font-plus-jakarta)',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    color: '#2D2D2D',
+                    marginBottom: '7px',
+                  }}
+                >
+                  Email
+                </label>
+                <input
+                  id="email"
+                  type="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  className="auth-input w-full"
+                />
+              </div>
+
+              {/* Password */}
+              <div>
+                <label
+                  htmlFor="password"
+                  style={{
+                    display: 'block',
+                    fontFamily: 'var(--font-plus-jakarta)',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    color: '#2D2D2D',
+                    marginBottom: '7px',
+                  }}
+                >
+                  Password
+                </label>
+                <input
+                  id="password"
+                  type="password"
+                  placeholder="Your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className="auth-input w-full"
+                />
+              </div>
+
+              {/* Error */}
+              {error && (
+                <motion.p
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  style={{
+                    fontFamily: 'var(--font-plus-jakarta)',
+                    fontSize: '13px',
+                    color: '#F4736A',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  {error}
+                </motion.p>
+              )}
+
+              {/* Submit */}
+              <motion.button
+                type="submit"
+                disabled={loading}
+                whileHover={{ y: -2, boxShadow: '0 8px 24px rgba(244,115,106,0.42)' }}
+                whileTap={{ scale: 0.98 }}
+                style={{
+                  width: '100%',
+                  padding: '14px',
+                  borderRadius: '50px',
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #F4736A, #F9A842)',
+                  color: '#ffffff',
+                  fontFamily: 'var(--font-plus-jakarta)',
+                  fontSize: '15px',
+                  fontWeight: 700,
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  opacity: loading ? 0.65 : 1,
+                  boxShadow: '0 4px 16px rgba(244,115,106,0.30)',
+                  transition: 'box-shadow 200ms ease, opacity 200ms ease',
+                }}
+              >
+                {loading ? 'Signing in…' : 'Sign in'}
+              </motion.button>
+            </form>
+
+            {/* Footer link */}
+            <p
               style={{
-                backgroundColor: '#F4736A',
-                boxShadow: '0 4px 16px rgba(244,115,106,0.30)',
-                transition: 'box-shadow 200ms ease',
+                marginTop: '22px',
+                textAlign: 'center',
+                fontFamily: 'var(--font-plus-jakarta)',
+                fontSize: '14px',
+                color: '#6B6B6B',
               }}
             >
-              {loading ? 'Signing in…' : 'Sign in'}
-            </motion.button>
-          </form>
-
-          <p className="mt-5 text-center text-sm" style={{ color: '#6B6B6B' }}>
-            No account?{' '}
-            <Link href="/signup" className="font-medium underline" style={{ color: '#F4736A' }}>
-              Sign up
-            </Link>
-          </p>
-        </div>
-      </motion.div>
+              No account?{' '}
+              <Link
+                href="/signup"
+                style={{
+                  fontWeight: 600,
+                  color: '#F4736A',
+                  textDecoration: 'none',
+                }}
+              >
+                Sign up
+              </Link>
+            </p>
+          </div>
+        </motion.div>
+      </div>
     </div>
-    </PageTransition>
   )
 }

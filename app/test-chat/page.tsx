@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useRef } from 'react'
-import PageTransition from '@/components/medemo/PageTransition'
+import PageTransition from '@/components/prelude/PageTransition'
 
 type Message = {
   role: 'user' | 'assistant'

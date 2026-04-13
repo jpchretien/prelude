@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import Logo from '@/components/Logo'
 
 export default function Navbar() {
   return (
@@ -11,30 +12,7 @@ export default function Navbar() {
     >
       <div className="mx-auto max-w-6xl flex items-center justify-between px-6 py-4">
         {/* Logo */}
-        <Link
-          href="/"
-          className="flex items-center gap-2"
-          style={{ textDecoration: 'none' }}
-        >
-          <div
-            className="flex items-center justify-center w-8 h-8 rounded-full text-white text-sm font-bold"
-            style={{
-              background: 'linear-gradient(135deg, #F4736A, #F9A842)',
-            }}
-          >
-            M
-          </div>
-          <span
-            style={{
-              fontFamily: 'var(--font-lora)',
-              color: 'var(--md-text)',
-              fontSize: '20px',
-              fontWeight: 600,
-            }}
-          >
-            MeDemo
-          </span>
-        </Link>
+        <Logo href="/" />
 
         {/* Nav links */}
         <div className="hidden md:flex items-center gap-8">
