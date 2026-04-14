@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { createClient } from '@/lib/supabase/client'
 import Navbar from '@/components/prelude/Navbar'
+import { Stethoscope, Heart, User } from 'lucide-react'
 
 type Role = 'doctor' | 'patient'
 
@@ -61,21 +62,15 @@ export default function SignupPage() {
       {/* Animated background blobs */}
       <motion.div
         className="pointer-events-none absolute -top-32 -left-32 h-96 w-96 rounded-full"
-        style={{ background: 'radial-gradient(circle, rgba(244,115,106,0.18) 0%, transparent 70%)' }}
+        style={{ background: 'radial-gradient(circle, rgba(244,115,106,0.08) 0%, transparent 70%)' }}
         animate={{ x: [0, 12, -8, 0], y: [0, -16, 8, 0], scale: [1, 1.04, 0.97, 1] }}
         transition={{ duration: 10, ease: 'easeInOut', repeat: Infinity }}
       />
       <motion.div
         className="pointer-events-none absolute bottom-0 -right-24 h-80 w-80 rounded-full"
-        style={{ background: 'radial-gradient(circle, rgba(61,189,181,0.15) 0%, transparent 70%)' }}
+        style={{ background: 'radial-gradient(circle, rgba(61,189,181,0.06) 0%, transparent 70%)' }}
         animate={{ x: [0, -10, 6, 0], y: [0, 14, -10, 0], scale: [1, 0.96, 1.05, 1] }}
         transition={{ duration: 12, ease: 'easeInOut', repeat: Infinity, delay: 1.5 }}
-      />
-      <motion.div
-        className="pointer-events-none absolute top-1/2 -right-16 h-56 w-56 rounded-full"
-        style={{ background: 'radial-gradient(circle, rgba(167,139,202,0.12) 0%, transparent 70%)' }}
-        animate={{ x: [0, 8, -6, 0], y: [0, -10, 12, 0], scale: [1, 1.03, 0.98, 1] }}
-        transition={{ duration: 14, ease: 'easeInOut', repeat: Infinity, delay: 3 }}
       />
 
       {/* Centered form area */}
@@ -94,19 +89,32 @@ export default function SignupPage() {
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1], delay: 0.06 }}
           style={{ width: '100%', maxWidth: '440px' }}
         >
           <div
             style={{
               backgroundColor: '#ffffff',
               borderRadius: '20px',
-              padding: '36px 32px',
-              boxShadow: '0 8px 32px rgba(244,115,106,0.12), 0 2px 8px rgba(0,0,0,0.05)',
+              boxShadow: '0 8px 40px rgba(244,115,106,0.12), 0 2px 8px rgba(0,0,0,0.04)',
             }}
           >
+
+            <div style={{ padding: '36px 32px' }}>
             {/* Heading */}
             <div style={{ marginBottom: '28px' }}>
+              <div style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: '48px',
+                height: '48px',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, rgba(244,115,106,0.12), rgba(249,168,66,0.08))',
+                marginBottom: '16px',
+              }}>
+                <Heart size={20} style={{ color: '#F4736A' }} />
+              </div>
               <h1
                 style={{
                   fontFamily: 'var(--font-lora)',
@@ -156,6 +164,7 @@ export default function SignupPage() {
                     const activeShadow = isPatient
                       ? '0 4px 14px rgba(244,115,106,0.32)'
                       : '0 4px 14px rgba(61,189,181,0.32)'
+                    const RoleIcon = isPatient ? Heart : Stethoscope
 
                     return (
                       <motion.button
@@ -164,7 +173,7 @@ export default function SignupPage() {
                         onClick={() => setRole(r)}
                         whileTap={{ scale: 0.97 }}
                         style={{
-                          padding: '12px 16px',
+                          padding: '14px 16px',
                           borderRadius: '12px',
                           border: `2px solid ${isSelected ? activeColor : '#E8E0D5'}`,
                           backgroundColor: isSelected ? activeColor : 'transparent',
@@ -173,11 +182,15 @@ export default function SignupPage() {
                           fontFamily: 'var(--font-plus-jakarta)',
                           fontWeight: 600,
                           cursor: 'pointer',
-                          textTransform: 'capitalize',
                           boxShadow: isSelected ? activeShadow : 'none',
                           transition: 'all 200ms ease',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: '6px',
                         }}
                       >
+                        <RoleIcon size={18} />
                         {r === 'patient' ? 'Patient' : 'Doctor'}
                       </motion.button>
                     )
@@ -284,21 +297,21 @@ export default function SignupPage() {
               <motion.button
                 type="submit"
                 disabled={loading}
-                whileHover={{ y: -2, boxShadow: '0 8px 24px rgba(244,115,106,0.42)' }}
+                whileHover={{ y: -2, boxShadow: '0 8px 20px rgba(244,115,106,0.36)' }}
                 whileTap={{ scale: 0.98 }}
                 style={{
                   width: '100%',
                   padding: '14px',
                   borderRadius: '50px',
                   border: 'none',
-                  background: 'linear-gradient(135deg, #F4736A, #F9A842)',
+                  background: '#F4736A',
                   color: '#ffffff',
                   fontFamily: 'var(--font-plus-jakarta)',
                   fontSize: '15px',
                   fontWeight: 700,
                   cursor: loading ? 'not-allowed' : 'pointer',
                   opacity: loading ? 0.65 : 1,
-                  boxShadow: '0 4px 16px rgba(244,115,106,0.30)',
+                  boxShadow: '0 4px 14px rgba(244,115,106,0.28)',
                   transition: 'box-shadow 200ms ease, opacity 200ms ease',
                 }}
               >
@@ -328,6 +341,7 @@ export default function SignupPage() {
                 Sign in
               </Link>
             </p>
+            </div>{/* end inner padding */}
           </div>
         </motion.div>
       </div>
