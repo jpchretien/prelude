@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient, signStorageUrl } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
 import Navbar from '@/components/prelude/Navbar'
 import DemoClient from './DemoClient'
@@ -10,7 +10,7 @@ interface Props {
 
 export default async function DemoPage({ params }: Props) {
   const { doctorId } = await params
-  const supabase = await createClient()
+  const supabase = createServiceRoleClient()
 
   const { data, error } = await supabase
     .from('doctor_profiles')
@@ -21,6 +21,9 @@ export default async function DemoPage({ params }: Props) {
       location,
       bedside_manner,
       is_published,
+      voice_cloning_status,
+      vapi_assistant_id,
+      photo_url,
       profiles!user_id(full_name)
     `)
     .eq('id', doctorId)
@@ -33,6 +36,11 @@ export default async function DemoPage({ params }: Props) {
   const profilesRaw = data.profiles as unknown
   const profileObj = Array.isArray(profilesRaw) ? profilesRaw[0] : profilesRaw
   const name = (profileObj as { full_name: string | null } | null)?.full_name ?? 'Doctor'
+
+  const photoSignedUrl = await signStorageUrl(
+    (data as { photo_url?: string | null }).photo_url ?? null,
+    60
+  )
 
   return (
     <PageTransition>
@@ -53,6 +61,9 @@ export default async function DemoPage({ params }: Props) {
           clinicName={data.clinic_name ?? null}
           location={data.location ?? null}
           bedsideManner={data.bedside_manner ?? null}
+          voiceCloningStatus={(data as { voice_cloning_status?: string | null }).voice_cloning_status ?? null}
+          vapiAssistantId={(data as { vapi_assistant_id?: string | null }).vapi_assistant_id ?? null}
+          photoSignedUrl={photoSignedUrl}
         />
       </div>
     </PageTransition>

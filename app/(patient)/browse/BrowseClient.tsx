@@ -13,6 +13,7 @@ type Doctor = {
   location: string | null
   bedside_manner: string | null
   intro_video_url: string | null
+  photoSignedUrl: string | null
   profiles: { full_name: string | null } | null
 }
 
@@ -267,7 +268,23 @@ function DoctorCard({ doctor }: { doctor: Doctor }) {
     >
       {/* Avatar + name + specialty */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <DoctorAvatar specialty={doctor.specialty} size={80} />
+        {doctor.photoSignedUrl ? (
+          <img
+            src={doctor.photoSignedUrl}
+            alt={`Dr. ${name}`}
+            width={80}
+            height={80}
+            style={{
+              width: 80,
+              height: 80,
+              borderRadius: '50%',
+              objectFit: 'cover',
+              flexShrink: 0,
+            }}
+          />
+        ) : (
+          <DoctorAvatar specialty={doctor.specialty} size={80} />
+        )}
         <div style={{ flex: 1, minWidth: 0 }}>
           <h3
             style={{

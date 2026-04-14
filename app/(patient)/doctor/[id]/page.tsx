@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient, signStorageUrl } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
 import Navbar from '@/components/prelude/Navbar'
 import PageTransition from '@/components/prelude/PageTransition'
@@ -10,7 +10,7 @@ interface Props {
 
 export default async function DoctorProfilePage({ params }: Props) {
   const { id } = await params
-  const supabase = await createClient()
+  const supabase = createServiceRoleClient()
 
   const { data, error } = await supabase
     .from('doctor_profiles')
@@ -28,6 +28,7 @@ export default async function DoctorProfilePage({ params }: Props) {
       hesitant_patient_example,
       patient_departure_feeling,
       intro_video_url,
+      photo_url,
       is_published,
       profiles!user_id(full_name)
     `)
@@ -41,6 +42,11 @@ export default async function DoctorProfilePage({ params }: Props) {
   const profilesRaw = data.profiles as unknown
   const profileObj = Array.isArray(profilesRaw) ? profilesRaw[0] : profilesRaw
   const name = (profileObj as { full_name: string | null } | null)?.full_name ?? 'Doctor'
+
+  const [videoSignedUrl, photoSignedUrl] = await Promise.all([
+    signStorageUrl((data as { intro_video_url?: string | null }).intro_video_url ?? null, 60),
+    signStorageUrl((data as { photo_url?: string | null }).photo_url ?? null, 60),
+  ])
 
   return (
     <PageTransition>
@@ -60,7 +66,8 @@ export default async function DoctorProfilePage({ params }: Props) {
             typical_first_appointment: data.typical_first_appointment ?? null,
             hesitant_patient_example: data.hesitant_patient_example ?? null,
             patient_departure_feeling: data.patient_departure_feeling ?? null,
-            intro_video_url: data.intro_video_url ?? null,
+            videoSignedUrl,
+            photoSignedUrl,
             name,
           }}
         />

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import DoctorAvatar from '@/components/prelude/DoctorAvatar'
 import LoadingScreen from '@/components/prelude/LoadingScreen'
 import { getSpecialtyColor } from '@/lib/specialty'
+import { useVapiSession } from '@/hooks/useVapiSession'
 
 interface Message {
   role: 'user' | 'assistant'
@@ -18,6 +19,9 @@ interface Props {
   clinicName: string | null
   location: string | null
   bedsideManner: string | null
+  voiceCloningStatus: string | null
+  vapiAssistantId: string | null
+  photoSignedUrl: string | null
 }
 
 const MAX_MESSAGES = 20
@@ -115,6 +119,9 @@ export default function DemoClient({
   specialty,
   clinicName,
   location,
+  voiceCloningStatus,
+  vapiAssistantId,
+  photoSignedUrl,
 }: Props) {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
@@ -130,6 +137,22 @@ export default function DemoClient({
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const color = getSpecialtyColor(specialty)
   const firstName = doctorName.split(' ').pop() ?? doctorName
+
+  const voiceEnabled = voiceCloningStatus === 'ready' && vapiAssistantId !== null
+
+  console.log('[DemoClient] voice_cloning_status:', voiceCloningStatus, '| vapi_assistant_id:', vapiAssistantId, '| voiceEnabled:', voiceEnabled)
+
+  const { status: voiceStatus, error: voiceError, startCall, stopCall } = useVapiSession()
+  const isVoiceActive = voiceStatus === 'active' || voiceStatus === 'connecting'
+
+  const handleMicClick = useCallback(() => {
+    console.log('[DemoClient] mic button clicked | voiceStatus:', voiceStatus, '| vapiAssistantId:', vapiAssistantId)
+    if (isVoiceActive) {
+      stopCall()
+    } else {
+      startCall(vapiAssistantId ?? '')
+    }
+  }, [voiceStatus, vapiAssistantId, isVoiceActive, startCall, stopCall])
 
   // Initialization — show loading screen then greet
   useEffect(() => {
@@ -317,7 +340,23 @@ export default function DemoClient({
           }}
         >
           {/* Avatar 120px */}
-          <DoctorAvatar specialty={specialty} size={120} />
+          {photoSignedUrl ? (
+            <img
+              src={photoSignedUrl}
+              alt={`Dr. ${doctorName}`}
+              width={120}
+              height={120}
+              style={{
+                width: 120,
+                height: 120,
+                borderRadius: '50%',
+                objectFit: 'cover',
+                flexShrink: 0,
+              }}
+            />
+          ) : (
+            <DoctorAvatar specialty={specialty} size={120} />
+          )}
 
           {/* Name — Lora */}
           <h2
@@ -465,7 +504,23 @@ export default function DemoClient({
           borderBottom: '1px solid var(--md-border)',
         }}
       >
-        <DoctorAvatar specialty={specialty} size={36} />
+        {photoSignedUrl ? (
+          <img
+            src={photoSignedUrl}
+            alt={`Dr. ${doctorName}`}
+            width={36}
+            height={36}
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: '50%',
+              objectFit: 'cover',
+              flexShrink: 0,
+            }}
+          />
+        ) : (
+          <DoctorAvatar specialty={specialty} size={36} />
+        )}
         <div style={{ flex: 1 }}>
           <p
             style={{
@@ -733,6 +788,56 @@ export default function DemoClient({
           </div>
         </div>
 
+        {/* ── Voice error banner ─────────────────────── */}
+        {voiceError && (
+          <div
+            style={{
+              margin: '0 24px 4px',
+              padding: '10px 16px',
+              borderRadius: '10px',
+              backgroundColor: '#FFF0EF',
+              border: '1.5px solid #F4736A',
+              fontSize: '13px',
+              fontFamily: 'var(--font-plus-jakarta)',
+              color: '#c0392b',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              flexShrink: 0,
+            }}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F4736A" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+            <span><strong>Voice error:</strong> {voiceError}</span>
+          </div>
+        )}
+
+        {/* ── Voice active indicator ─────────────────── */}
+        {isVoiceActive && (
+          <div
+            style={{
+              margin: '0 24px 4px',
+              padding: '10px 16px',
+              borderRadius: '10px',
+              backgroundColor: `${color}12`,
+              border: `1.5px solid ${color}40`,
+              fontSize: '13px',
+              fontFamily: 'var(--font-plus-jakarta)',
+              color,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              flexShrink: 0,
+            }}
+          >
+            <span style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', backgroundColor: color, animation: 'pulse 1.5s infinite' }} />
+            {voiceStatus === 'connecting' ? 'Connecting voice session…' : `Voice session active with Dr. ${firstName} — click mic to end`}
+          </div>
+        )}
+
         {/* ── Input bar ──────────────────────────────── */}
         {!limitReached && (
           <div
@@ -789,23 +894,31 @@ export default function DemoClient({
                   />
                 </div>
 
-                {/* Mic button — disabled, tooltip 'Voice coming soon' */}
+                {/* Mic button — enabled when voice_cloning_status === 'ready' and vapi_assistant_id is set */}
                 <button
                   type="button"
-                  disabled
-                  title="Voice coming soon"
+                  disabled={!voiceEnabled || voiceStatus === 'connecting'}
+                  onClick={handleMicClick}
+                  title={
+                    !voiceEnabled
+                      ? 'Voice coming soon'
+                      : isVoiceActive
+                      ? 'End voice session'
+                      : 'Start voice conversation'
+                  }
                   style={{
                     width: 44,
                     height: 44,
                     borderRadius: '50%',
-                    border: '1.5px solid var(--md-border)',
-                    backgroundColor: 'transparent',
+                    border: isVoiceActive ? `2px solid ${color}` : '1.5px solid var(--md-border)',
+                    backgroundColor: isVoiceActive ? `${color}28` : voiceEnabled ? `${color}18` : 'transparent',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    cursor: 'not-allowed',
-                    opacity: 0.38,
+                    cursor: voiceEnabled && voiceStatus !== 'connecting' ? 'pointer' : 'not-allowed',
+                    opacity: voiceEnabled ? 1 : 0.38,
                     flexShrink: 0,
+                    transition: 'all 0.2s',
                   }}
                 >
                   <svg
@@ -813,7 +926,7 @@ export default function DemoClient({
                     height="17"
                     viewBox="0 0 24 24"
                     fill="none"
-                    stroke="var(--md-text-secondary)"
+                    stroke={voiceEnabled ? color : 'var(--md-text-secondary)'}
                     strokeWidth="2"
                     strokeLinecap="round"
                     strokeLinejoin="round"

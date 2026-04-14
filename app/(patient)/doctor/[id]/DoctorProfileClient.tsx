@@ -18,7 +18,8 @@ export interface DoctorData {
   typical_first_appointment: string | null
   hesitant_patient_example: string | null
   patient_departure_feeling: string | null
-  intro_video_url: string | null
+  videoSignedUrl: string | null
+  photoSignedUrl: string | null
   name: string
 }
 
@@ -249,7 +250,23 @@ export default function DoctorProfileClient({ doctor }: { doctor: DoctorData }) 
               }}
             >
               {/* Avatar 160px */}
-              <DoctorAvatar specialty={doctor.specialty} size={160} />
+              {doctor.photoSignedUrl ? (
+                <img
+                  src={doctor.photoSignedUrl}
+                  alt={`Dr. ${doctor.name}`}
+                  width={160}
+                  height={160}
+                  style={{
+                    width: 160,
+                    height: 160,
+                    borderRadius: '50%',
+                    objectFit: 'cover',
+                    flexShrink: 0,
+                  }}
+                />
+              ) : (
+                <DoctorAvatar specialty={doctor.specialty} size={160} />
+              )}
 
               {/* Name — Lora 36px */}
               <h1
@@ -406,7 +423,7 @@ export default function DoctorProfileClient({ doctor }: { doctor: DoctorData }) 
               </Link>
 
               {/* Intro video — warm rounded card */}
-              {doctor.intro_video_url && (
+              {doctor.videoSignedUrl && (
                 <div
                   style={{
                     width: '100%',
@@ -432,7 +449,7 @@ export default function DoctorProfileClient({ doctor }: { doctor: DoctorData }) 
                     </p>
                   </div>
                   <video
-                    src={doctor.intro_video_url}
+                    src={doctor.videoSignedUrl}
                     controls
                     style={{ width: '100%', display: 'block' }}
                   />

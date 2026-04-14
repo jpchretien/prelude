@@ -35,3 +35,29 @@ export function createServiceRoleClient() {
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   )
 }
+
+// Extract the storage object path from a Supabase public URL.
+// Public URLs look like: .../storage/v1/object/public/doctor-media/<path>
+export function extractStoragePath(publicUrl: string | null): string | null {
+  if (!publicUrl) return null
+  const marker = '/object/public/doctor-media/'
+  const idx = publicUrl.indexOf(marker)
+  if (idx === -1) return null
+  return decodeURIComponent(publicUrl.slice(idx + marker.length).split('?')[0])
+}
+
+// Generate a short-lived signed URL for a doctor-media storage object.
+// expiresIn is in seconds (default 60).
+export async function signStorageUrl(
+  rawUrl: string | null,
+  expiresIn = 60
+): Promise<string | null> {
+  if (!rawUrl) return null
+  const path = extractStoragePath(rawUrl)
+  if (!path) return null
+  const client = createServiceRoleClient()
+  const { data } = await client.storage
+    .from('doctor-media')
+    .createSignedUrl(path, expiresIn)
+  return data?.signedUrl ?? null
+}

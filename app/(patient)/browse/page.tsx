@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
+import { createServiceRoleClient, signStorageUrl } from '@/lib/supabase/server'
 import Navbar from '@/components/prelude/Navbar'
 import BrowseClient from './BrowseClient'
 import PageTransition from '@/components/prelude/PageTransition'
@@ -10,11 +10,12 @@ type DoctorRow = {
   location: string | null
   bedside_manner: string | null
   intro_video_url: string | null
+  photoSignedUrl: string | null
   profiles: { full_name: string | null } | null
 }
 
 export default async function BrowsePage() {
-  const supabase = await createClient()
+  const supabase = createServiceRoleClient()
 
   const { data: doctors } = await supabase
     .from('doctor_profiles')
@@ -25,18 +26,28 @@ export default async function BrowsePage() {
       location,
       bedside_manner,
       intro_video_url,
+      photo_url,
       profiles!user_id(full_name)
     `)
     .eq('is_published', true)
     .eq('onboarding_completed', true)
 
-  const safeDocts: DoctorRow[] = (doctors ?? []).map((d) => ({
+  const rawDocs = doctors ?? []
+
+  const photoSignedUrls = await Promise.all(
+    rawDocs.map((d) =>
+      signStorageUrl((d as { photo_url?: string | null }).photo_url ?? null, 60)
+    )
+  )
+
+  const safeDocts: DoctorRow[] = rawDocs.map((d, i) => ({
     id: d.id,
     specialty: d.specialty,
     clinic_name: d.clinic_name,
     location: d.location,
     bedside_manner: d.bedside_manner,
     intro_video_url: d.intro_video_url,
+    photoSignedUrl: photoSignedUrls[i],
     profiles: Array.isArray(d.profiles)
       ? (d.profiles[0] as { full_name: string | null } | null) ?? null
       : (d.profiles as unknown as { full_name: string | null } | null),

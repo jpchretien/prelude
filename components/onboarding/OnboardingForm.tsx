@@ -536,6 +536,23 @@ export default function OnboardingForm({ userId, initialFullName }: Props) {
       : await supabase.from('doctor_profiles').insert(profileData)
     if (saveError) { setError(saveError.message); setSubmitting(false); return }
     await supabase.from('profiles').update({ full_name: form.fullName }).eq('id', userId)
+
+    // Resolve the doctor profile ID (needed to trigger voice cloning)
+    const doctorId = existing?.id ?? (
+      await supabase.from('doctor_profiles').select('id').eq('user_id', userId).single()
+    ).data?.id
+
+    // Trigger voice cloning pipeline — fire and forget, status tracked via dashboard
+    if (doctorId && form.introVideoUrl) {
+      fetch('/api/voice/clone', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ doctorId }),
+      }).catch(() => {
+        // Non-blocking — dashboard will show 'pending' if this fails to reach the server
+      })
+    }
+
     router.push('/dashboard')
   }
 
