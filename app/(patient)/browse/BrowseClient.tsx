@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useMemo, useRef, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
 import DoctorAvatar from '@/components/prelude/DoctorAvatar'
@@ -242,6 +243,7 @@ const cardVariants = {
 }
 
 function DoctorCard({ doctor }: { doctor: Doctor }) {
+  const router = useRouter()
   const color = getSpecialtyColor(doctor.specialty)
   const name = doctor.profiles?.full_name ?? 'Doctor'
   const preview = doctor.bedside_manner
@@ -251,6 +253,7 @@ function DoctorCard({ doctor }: { doctor: Doctor }) {
   return (
     <motion.div
       variants={cardVariants}
+      onClick={() => router.push(`/patient/doctor/${doctor.id}`)}
       whileHover={{
         y: -4,
         boxShadow: `0 16px 48px ${color}38`,
@@ -264,6 +267,7 @@ function DoctorCard({ doctor }: { doctor: Doctor }) {
         display: 'flex',
         flexDirection: 'column',
         gap: '16px',
+        cursor: 'pointer',
       }}
     >
       {/* Avatar + name + specialty */}
@@ -396,6 +400,7 @@ function DoctorCard({ doctor }: { doctor: Doctor }) {
       {/* Start Demo CTA */}
       <Link
         href={`/demo/${doctor.id}`}
+        onClick={(e) => e.stopPropagation()}
         style={{
           display: 'flex',
           alignItems: 'center',

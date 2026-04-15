@@ -6,6 +6,7 @@ import { getSpecialtyColor } from '@/lib/specialty'
 interface DoctorAvatarProps {
   specialty: string | null | undefined
   size?: number
+  fill?: boolean
 }
 
 function SpecialtyDetail({ specialty, color }: { specialty: string | null | undefined; color: string }) {
@@ -68,19 +69,19 @@ function SpecialtyDetail({ specialty, color }: { specialty: string | null | unde
   }
 }
 
-export default function DoctorAvatar({ specialty, size = 80 }: DoctorAvatarProps) {
+export default function DoctorAvatar({ specialty, size = 80, fill = false }: DoctorAvatarProps) {
   const uid = useId()
   const clipId = `doc-clip-${uid.replace(/:/g, '')}`
   const color = getSpecialtyColor(specialty)
 
   return (
     <svg
-      width={size}
-      height={size}
+      width={fill ? '100%' : size}
+      height={fill ? '100%' : size}
       viewBox="0 0 80 80"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      style={{ flexShrink: 0 }}
+      style={{ flexShrink: 0, display: 'block' }}
     >
       <defs>
         <clipPath id={clipId}>

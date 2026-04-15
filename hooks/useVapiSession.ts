@@ -7,14 +7,17 @@ type CallStatus = 'idle' | 'connecting' | 'active' | 'ending' | 'error'
 
 interface UseVapiSessionReturn {
   status: CallStatus
+  isSpeaking: boolean
   error: string | null
   startCall: (assistantId: string) => Promise<void>
   stopCall: () => void
+  say: (text: string) => void
 }
 
 export function useVapiSession(): UseVapiSessionReturn {
   const vapiRef = useRef<Vapi | null>(null)
   const [status, setStatus] = useState<CallStatus>('idle')
+  const [isSpeaking, setIsSpeaking] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // Initialize Vapi SDK once
@@ -40,6 +43,17 @@ export function useVapiSession(): UseVapiSessionReturn {
     vapi.on('call-end', () => {
       console.log('[useVapiSession] call-end')
       setStatus('idle')
+      setIsSpeaking(false)
+    })
+
+    vapi.on('speech-start', () => {
+      console.log('[useVapiSession] speech-start')
+      setIsSpeaking(true)
+    })
+
+    vapi.on('speech-end', () => {
+      console.log('[useVapiSession] speech-end')
+      setIsSpeaking(false)
     })
 
     vapi.on('error', (err: unknown) => {
@@ -91,7 +105,13 @@ export function useVapiSession(): UseVapiSessionReturn {
     console.log('[useVapiSession] stopCall called')
     vapiRef.current?.stop()
     setStatus('idle')
+    setIsSpeaking(false)
   }, [])
 
-  return { status, error, startCall, stopCall }
+  const say = useCallback((text: string) => {
+    console.log('[useVapiSession] say() called, length:', text.length)
+    vapiRef.current?.say(text)
+  }, [])
+
+  return { status, isSpeaking, error, startCall, stopCall, say }
 }
