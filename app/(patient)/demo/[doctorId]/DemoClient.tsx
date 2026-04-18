@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
+import { useState, useRef, useEffect, useCallback, useMemo, memo, useReducer } from 'react'
 import Link from 'next/link'
 import { motion, AnimatePresence, LayoutGroup } from 'framer-motion'
 import DoctorAvatar from '@/components/prelude/DoctorAvatar'
@@ -27,36 +27,39 @@ interface Props {
 
 const MAX_MESSAGES = 20
 
-// Pure easeInOut tween — no spring, no bounce
-const AVATAR_TRANSITION = { duration: 1.2, ease: 'easeInOut' } as const
-
-// Fade durations
-const FADE_OUT = { duration: 0.6, ease: 'easeInOut' } as const
-const FADE_IN_DELAYED = { duration: 0.6, ease: 'easeInOut', delay: 1.2 } as const
-
-// The single source of truth for avatar content — used inside layoutId wrappers
-function AvatarContent({
-  photoSignedUrl,
+// Memoized: only re-renders when photoUrl changes. Manages error state locally
+// so a load failure never bubbles up to the parent and causes a re-render loop.
+const AvatarImg = memo(function AvatarImg({
+  photoUrl,
   doctorName,
   specialty,
 }: {
-  photoSignedUrl: string | null
+  photoUrl: string | null
   doctorName: string
   specialty: string
 }) {
-  if (photoSignedUrl) {
+  const [failed, setFailed] = useState(false)
+  // failedRef prevents the onError → setState → re-render → onError loop
+  const failedRef = useRef(false)
+
+  if (photoUrl && !failed) {
     return (
       <img
-        src={photoSignedUrl}
+        src={photoUrl}
         alt={`Dr. ${doctorName}`}
+        onError={() => {
+          if (!failedRef.current) {
+            failedRef.current = true
+            setFailed(true)
+          }
+        }}
         style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
       />
     )
   }
   return <DoctorAvatar specialty={specialty} fill />
-}
+})
 
-// 24px inline avatar for chat bubbles
 function TinyAvatar({ color }: { color: string }) {
   return (
     <svg
@@ -96,21 +99,23 @@ function ModeToggle({
   onChat,
   onVoice,
   color,
+  dark = false,
 }: {
   isVoiceMode: boolean
   onChat: () => void
   onVoice: () => void
   color: string
+  dark?: boolean
 }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', backgroundColor: 'rgba(232,224,213,0.35)', borderRadius: '50px', padding: '3px', gap: '2px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', backgroundColor: dark ? 'rgba(255,255,255,0.15)' : 'rgba(232,224,213,0.35)', borderRadius: '50px', padding: '3px', gap: '2px' }}>
       <button
         onClick={onChat}
         style={{
           padding: '6px 18px', borderRadius: '50px', border: 'none',
-          backgroundColor: !isVoiceMode ? '#ffffff' : 'transparent',
-          boxShadow: !isVoiceMode ? '0 1px 6px rgba(45,45,45,0.10)' : 'none',
-          color: !isVoiceMode ? 'var(--md-text)' : 'var(--md-text-secondary)',
+          backgroundColor: !isVoiceMode ? (dark ? 'rgba(255,255,255,0.25)' : '#ffffff') : 'transparent',
+          boxShadow: !isVoiceMode && !dark ? '0 1px 6px rgba(45,45,45,0.10)' : 'none',
+          color: !isVoiceMode ? (dark ? 'white' : 'var(--md-text)') : (dark ? 'rgba(255,255,255,0.5)' : 'var(--md-text-secondary)'),
           fontSize: '13px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 600,
           cursor: 'pointer', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '6px',
         }}
@@ -124,9 +129,9 @@ function ModeToggle({
         onClick={onVoice}
         style={{
           padding: '6px 18px', borderRadius: '50px', border: 'none',
-          backgroundColor: isVoiceMode ? '#ffffff' : 'transparent',
-          boxShadow: isVoiceMode ? `0 1px 6px ${color}30` : 'none',
-          color: isVoiceMode ? color : 'var(--md-text-secondary)',
+          backgroundColor: isVoiceMode ? (dark ? 'rgba(255,255,255,0.25)' : '#ffffff') : 'transparent',
+          boxShadow: isVoiceMode && !dark ? `0 1px 6px ${color}30` : 'none',
+          color: isVoiceMode ? (dark ? 'white' : color) : (dark ? 'rgba(255,255,255,0.5)' : 'var(--md-text-secondary)'),
           fontSize: '13px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 600,
           cursor: 'pointer', transition: 'all 0.2s', display: 'flex', alignItems: 'center', gap: '6px',
         }}
@@ -146,8 +151,6 @@ export default function DemoClient({
   doctorId,
   doctorName,
   specialty,
-  clinicName,
-  location,
   voiceCloningStatus,
   vapiAssistantId,
   photoSignedUrl,
@@ -163,8 +166,24 @@ export default function DemoClient({
   const [sessionId, setSessionId] = useState<string | null>(null)
   const [limitReached, setLimitReached] = useState(false)
   const [isVoiceMode, setIsVoiceMode] = useState(false)
+  const [isExitingVoice, setIsExitingVoice] = useState(false)
+  // chatVisible gates the chat panel and info bar details. Starts true (chat is the
+  // initial mode). Set false when entering voice, set true again via onLayoutAnimationComplete
+  // after the avatar glides back to the info bar position.
+  const [chatVisible, setChatVisible] = useState(true)
   const [voiceSessionEnded, setVoiceSessionEnded] = useState(false)
   const [showWarningToast, setShowWarningToast] = useState(false)
+  const [avatarLanded, setAvatarLanded] = useState(false)
+
+  // photoUrlRef holds the active signed URL. Initialized from the server prop so the
+  // first render has a value immediately. Replaced on mount with a 3600s URL via API.
+  // Never stored in state — state changes must not cause the URL to be lost or reset.
+  const photoUrlRef = useRef<string | null>(photoSignedUrl)
+  // forcePhotoUpdate triggers exactly one re-render after the long-lived URL is fetched,
+  // so AvatarImg receives the updated ref value via its photoUrl prop.
+  const [, forcePhotoUpdate] = useReducer((x: number) => x + 1, 0)
+
+  const exitVoiceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -213,13 +232,28 @@ export default function DemoClient({
   }, [stopCall])
 
   const handleSwitchToChat = useCallback(() => {
+    console.log('[DemoClient] mode switch → chat, photoUrl:', photoUrlRef.current)
     if (isVoiceActive) stopCall()
-    setIsVoiceMode(false)
-    setVoiceSessionEnded(false)
     clearVoiceTimers()
+    setVoiceSessionEnded(false)
+    setAvatarLanded(false)
+    // Phase 1 (0–400ms): fade out all voice UI except the avatar.
+    // isExitingVoice stays true through the background fade so content
+    // never flashes back to opacity:1 while the overlay is still visible.
+    setIsExitingVoice(true)
+    if (exitVoiceTimerRef.current) clearTimeout(exitVoiceTimerRef.current)
+    exitVoiceTimerRef.current = setTimeout(() => {
+      // Phase 2 (400ms+): flip mode — voice bg fades 600ms, avatar glides 1200ms.
+      setIsVoiceMode(false)
+    }, 400)
   }, [isVoiceActive, stopCall, clearVoiceTimers])
 
   const handleSwitchToVoice = useCallback(() => {
+    console.log('[DemoClient] mode switch → voice, photoUrl:', photoUrlRef.current)
+    if (exitVoiceTimerRef.current) { clearTimeout(exitVoiceTimerRef.current); exitVoiceTimerRef.current = null }
+    setChatVisible(false)
+    setAvatarLanded(false)
+    setIsExitingVoice(false)
     setIsVoiceMode(true)
   }, [])
 
@@ -229,7 +263,6 @@ export default function DemoClient({
     startCall(vapiAssistantId ?? '')
   }, [resetInactivityTimer, startCall, vapiAssistantId])
 
-  // Initialization
   useEffect(() => {
     const timer = setTimeout(() => {
       setIsInitializing(false)
@@ -241,12 +274,28 @@ export default function DemoClient({
     return () => clearTimeout(timer)
   }, [doctorName])
 
-  // Auto-scroll
+  // Fetch a 3600s signed URL on mount and store in ref. The initial value from the
+  // server prop lasts 60s, so this refresh ensures the photo never expires mid-session.
+  useEffect(() => {
+    console.log('[DemoClient] photoUrl at mount (server prop):', photoUrlRef.current)
+    fetch(`/api/photo-url?doctorId=${doctorId}`)
+      .then((r) => r.json())
+      .then(({ url }: { url: string | null }) => {
+        console.log('[DemoClient] photoUrl fetched (3600s):', url)
+        photoUrlRef.current = url
+        forcePhotoUpdate()
+      })
+      .catch(() => {
+        console.log('[DemoClient] photoUrl fetch failed, keeping prop value:', photoUrlRef.current)
+        forcePhotoUpdate()
+      })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isTyping])
 
-  // Chat mode send (streaming)
   const sendMessage = useCallback(async () => {
     if (!input.trim() || isLoading || limitReached) return
     if (messagesRemaining <= 0) { setLimitReached(true); return }
@@ -305,7 +354,6 @@ export default function DemoClient({
     }
   }, [input, isLoading, limitReached, messages, messagesRemaining, doctorId, sessionToken, sessionId])
 
-  // Voice mode text send — collects full response then speaks it
   const sendVoiceText = useCallback(async () => {
     if (!voiceInput.trim() || isLoading || limitReached) return
     if (messagesRemaining <= 0) { setLimitReached(true); return }
@@ -377,7 +425,6 @@ export default function DemoClient({
     }
   }, [voiceInput])
 
-  // Start inactivity timer when voice session becomes active; clear on exit
   useEffect(() => {
     if (isVoiceMode && isVoiceActive) {
       resetInactivityTimer()
@@ -388,7 +435,6 @@ export default function DemoClient({
     return clearVoiceTimers
   }, [isVoiceMode, isVoiceActive, resetInactivityTimer, clearVoiceTimers])
 
-  // Reset timer on speech-start / speech-end events
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (isVoiceMode && isVoiceActive) resetInactivityTimer()
@@ -397,197 +443,100 @@ export default function DemoClient({
   if (isInitializing) return <LoadingScreen />
 
   const firstAssistantIdx = messages.findIndex((m) => m.role === 'assistant')
-
-  // Helpers for per-element voice-mode transitions.
-  // On entry (isVoiceMode=true): staggered fade-in starting after avatar arrives.
-  // On exit (isVoiceMode=false): quick fade-out together.
-  const voiceFadeIn = (delay: number) =>
-    isVoiceMode
-      ? { duration: 0.5, ease: 'easeInOut' as const, delay }
-      : { duration: 0.3, ease: 'easeInOut' as const }
+  // True while the avatar is gliding from voice-center back to the info bar.
+  // During this window: main column overflow must be visible (so the transform
+  // isn't clipped) and the info bar section must sit above the fading overlay.
+  const avatarGlidingToChat = !isVoiceMode && !chatVisible
 
   return (
     <LayoutGroup>
-      <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
 
-        {/* ── LEFT PANEL ──────────────────────────────────────── */}
-        <aside
-          className="hidden md:flex flex-col"
-          style={{
-            width: '40%',
-            flexShrink: 0,
-            background: `linear-gradient(172deg, ${color}24 0%, ${color}10 55%, ${color}04 100%)`,
-            borderRight: '1px solid rgba(232,224,213,0.5)',
-            padding: '28px 28px 32px',
-            overflowY: 'auto',
-          }}
-        >
-          {/* Back link — fades with sidebar content */}
-          <motion.div
-            initial={false}
-            animate={{ opacity: isVoiceMode ? 0 : 1 }}
-            transition={isVoiceMode ? FADE_OUT : FADE_IN_DELAYED}
-            style={{ pointerEvents: isVoiceMode ? 'none' : 'auto', marginBottom: '28px' }}
+      {/* ── MAIN COLUMN (chat UI) ─────────────────────────────── */}
+      {/* overflow switches to visible while avatar is gliding back so the
+          Framer Motion transform is not clipped to the column's bounds. */}
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: avatarGlidingToChat ? 'visible' : 'hidden', backgroundColor: 'var(--md-bg)' }}>
+
+        {/* ── DOCTOR INFO BAR ────────────────────────────────────
+            Always rendered when !isVoiceMode so layoutId has a landing target.
+            During the avatar glide (avatarGlidingToChat) the section sits at
+            zIndex 60 — above the fading voice background — so the avatar is
+            visible as it descends. The card is transparent until chatVisible. */}
+        {!isVoiceMode && (
+          <div
+            className="px-4 sm:px-6"
+            style={{ paddingTop: '24px', flexShrink: 0, position: 'relative', zIndex: avatarGlidingToChat ? 60 : 'auto' }}
           >
-            <Link
-              href={`/doctor/${doctorId}`}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontFamily: 'var(--font-plus-jakarta)', color: 'var(--md-text-secondary)', textDecoration: 'none' }}
-              className="hover:opacity-70 transition-opacity"
+            <div
+              style={{
+                maxWidth: '672px', margin: '0 auto',
+                backgroundColor: chatVisible ? '#ffffff' : 'transparent',
+                borderRadius: '20px',
+                boxShadow: chatVisible ? '0 2px 20px rgba(45,45,45,0.08)' : 'none',
+                padding: '14px 20px',
+                display: 'flex', alignItems: 'center', gap: '12px',
+                transition: 'background-color 0.35s, box-shadow 0.35s',
+              }}
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="m15 18-6-6 6-6" />
-              </svg>
-              View full profile
-            </Link>
-          </motion.div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1 }}>
-
-            {/*
-              120×120 placeholder — keeps sidebar layout stable while the avatar glides.
-              The motion.div with layoutId only exists when NOT in voice mode.
-              When isVoiceMode changes to true it unmounts → framer-motion snapshots it.
-              The voice-center motion.div (same layoutId) then mounts and glides in from that snapshot.
-            */}
-            <div style={{ width: 120, height: 120, flexShrink: 0, position: 'relative' }}>
-              {!isVoiceMode && (
+              {/* Avatar slot — overflow:visible during glide so the scaled-up
+                  transform is not clipped to the 48×48 box. The motion.div
+                  itself carries borderRadius + overflow:hidden for circular crop. */}
+              <div style={{ width: 48, height: 48, borderRadius: '50%', overflow: avatarGlidingToChat ? 'visible' : 'hidden', flexShrink: 0, position: 'relative' }}>
                 <motion.div
                   layoutId="doctor-avatar"
                   style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden' }}
-                  transition={AVATAR_TRANSITION}
+                  transition={{ type: 'tween', duration: 1.2, ease: 'easeInOut' }}
+                  onLayoutAnimationComplete={() => { if (!isVoiceMode) setChatVisible(true) }}
                 >
-                  <AvatarContent photoSignedUrl={photoSignedUrl} doctorName={doctorName} specialty={specialty} />
+                  <AvatarImg photoUrl={photoUrlRef.current} doctorName={doctorName} specialty={specialty} />
                 </motion.div>
-              )}
-            </div>
+              </div>
 
-            {/* Name, badge, clinic, disclaimer — all fade together */}
-            <motion.div
-              initial={false}
-              animate={{ opacity: isVoiceMode ? 0 : 1 }}
-              transition={isVoiceMode ? FADE_OUT : FADE_IN_DELAYED}
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', pointerEvents: isVoiceMode ? 'none' : 'auto' }}
-            >
-              <h2
-                style={{
-                  fontFamily: 'var(--font-lora)', fontSize: '24px', fontWeight: 600,
-                  color: 'var(--md-text)', marginTop: '20px', marginBottom: 0,
-                  textAlign: 'center', lineHeight: 1.22,
-                }}
+              {/* Info + toggle — invisible until avatar has landed */}
+              <motion.div
+                style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '12px' }}
+                animate={{ opacity: chatVisible ? 1 : 0 }}
+                transition={{ duration: 0.35 }}
               >
-                Dr. {doctorName}
-              </h2>
-
-              <span
-                style={{
-                  display: 'inline-block', marginTop: '10px', padding: '4px 14px',
-                  borderRadius: '50px', backgroundColor: `${color}1e`, color,
-                  fontSize: '12px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 600,
-                }}
-              >
-                {specialty}
-              </span>
-
-              <div style={{ width: '100%', height: '1px', background: `linear-gradient(90deg, transparent, ${color}50, transparent)`, margin: '22px 0' }} />
-
-              {(clinicName || location) && (
-                <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '7px', marginBottom: '24px' }}>
-                  {clinicName && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '13px', color: 'var(--md-text-secondary)', fontFamily: 'var(--font-plus-jakarta)' }}>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-                        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                        <polyline points="9 22 9 12 15 12 15 22" />
-                      </svg>
-                      {clinicName}
-                    </div>
-                  )}
-                  {location && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '13px', color: 'var(--md-text-secondary)', fontFamily: 'var(--font-plus-jakarta)' }}>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                        <circle cx="12" cy="10" r="3" />
-                      </svg>
-                      {location}
-                    </div>
-                  )}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontFamily: 'var(--font-plus-jakarta)', fontWeight: 600, fontSize: '15px', color: 'var(--md-text)', whiteSpace: 'nowrap' }}>
+                      Dr. {doctorName}
+                    </span>
+                    <span style={{ display: 'inline-block', padding: '2px 10px', borderRadius: '50px', backgroundColor: `${color}1e`, color, fontSize: '11px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                      {specialty}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px', flexWrap: 'wrap' }}>
+                    <Link href={`/doctor/${doctorId}`} style={{ fontSize: '12px', color: 'var(--md-text-secondary)', fontFamily: 'var(--font-plus-jakarta)', textDecoration: 'none' }} className="hover:opacity-70 transition-opacity">
+                      View full profile
+                    </Link>
+                    <span style={{ color: 'var(--md-border)', fontSize: '12px' }}>·</span>
+                    <span style={{ fontSize: '12px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 500, color: messagesRemaining <= 5 ? '#F4736A' : 'var(--md-text-secondary)', transition: 'color 0.3s' }}>
+                      {messagesRemaining} msg{messagesRemaining === 1 ? '' : 's'} left
+                    </span>
+                  </div>
                 </div>
-              )}
-
-              <p style={{ fontSize: '12px', color: 'var(--md-text-secondary)', fontFamily: 'var(--font-plus-jakarta)', lineHeight: 1.65, textAlign: 'center' }}>
-                This is an AI demo of Dr. {firstName}. Not a substitute for real medical advice.
-              </p>
-            </motion.div>
-          </div>
-        </aside>
-
-        {/* Mobile top bar */}
-        <div
-          className="md:hidden"
-          style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 20, display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 16px', backgroundColor: 'var(--md-bg)', borderBottom: '1px solid var(--md-border)' }}
-        >
-          {photoSignedUrl ? (
-            <img src={photoSignedUrl} alt={`Dr. ${doctorName}`} width={36} height={36} style={{ width: 36, height: 36, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
-          ) : (
-            <DoctorAvatar specialty={specialty} size={36} />
-          )}
-          <div style={{ flex: 1 }}>
-            <p style={{ fontSize: '14px', fontWeight: 600, color: 'var(--md-text)', fontFamily: 'var(--font-plus-jakarta)', margin: 0, lineHeight: 1.3 }}>Dr. {doctorName}</p>
-            <p style={{ fontSize: '12px', color: 'var(--md-text-secondary)', fontFamily: 'var(--font-plus-jakarta)', margin: 0 }}>{specialty}</p>
-          </div>
-          <span style={{ fontSize: '12px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 600, color: messagesRemaining <= 5 ? '#F4736A' : 'var(--md-text-secondary)' }}>
-            {messagesRemaining} left
-          </span>
-        </div>
-
-        {/* ── RIGHT PANEL ─────────────────────────────────────── */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', backgroundColor: 'var(--md-bg)' }}>
-
-          {/* Header — always visible (counter + toggle) */}
-          <div
-            style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              padding: '10px 24px', borderBottom: '1px solid rgba(232,224,213,0.5)', flexShrink: 0,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '12px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 500, color: messagesRemaining <= 5 ? '#F4736A' : 'var(--md-text-secondary)', transition: 'color 0.3s' }}>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
-              {messagesRemaining} message{messagesRemaining === 1 ? '' : 's'} remaining
+                {voiceEnabled && (
+                  <ModeToggle isVoiceMode={false} onChat={handleSwitchToChat} onVoice={handleSwitchToVoice} color={color} />
+                )}
+              </motion.div>
             </div>
-
-            {voiceEnabled && (
-              <ModeToggle isVoiceMode={isVoiceMode} onChat={handleSwitchToChat} onVoice={handleSwitchToVoice} color={color} />
-            )}
-
-            <div style={{ minWidth: voiceEnabled ? 120 : 0 }} />
           </div>
+        )}
 
-          {/*
-            Content area — chat and voice panels both always mounted, absolutely positioned
-            so they overlap. Opacity + pointerEvents control which is active.
-            This lets both panels animate simultaneously (chat fades out as avatar glides in).
-          */}
-          <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
-
-            {/* ══════════════ CHAT PANEL ══════════════
-                Fades out over 600ms on voice activate.
-                Fades back in after 1.2s delay once avatar has returned to sidebar.
-            */}
+        {/* ── CHAT PANEL — only mounted after avatar has landed ── */}
+        <AnimatePresence>
+          {!isVoiceMode && chatVisible && (
             <motion.div
-              initial={false}
-              animate={{ opacity: isVoiceMode ? 0 : 1 }}
-              transition={isVoiceMode ? FADE_OUT : FADE_IN_DELAYED}
-              style={{
-                position: 'absolute', inset: 0,
-                display: 'flex', flexDirection: 'column', overflow: 'hidden',
-                pointerEvents: isVoiceMode ? 'none' : 'auto',
-              }}
+              key="chat-panel"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.4 }}
+              style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
             >
-              {/* Messages area */}
-              <div style={{ flex: 1, overflowY: 'auto', padding: '24px 24px 12px' }} className="md:pt-6">
-                <div style={{ maxWidth: '580px', margin: '0 auto' }}>
-
+              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingTop: '20px', paddingBottom: '12px' }} className="px-4 sm:px-6">
+                <div style={{ maxWidth: '672px', margin: '0 auto' }}>
                   {messages.map((msg, i) => {
                     if (msg.role === 'user') {
                       return (
@@ -615,9 +564,7 @@ export default function DemoClient({
                       </div>
                     )
                   })}
-
                   {isTyping && <TypingIndicator color={color} />}
-
                   {limitReached && (
                     <div style={{ textAlign: 'center', padding: '36px 28px', borderRadius: '20px', marginTop: '20px', background: `linear-gradient(145deg, ${color}0f, rgba(61,189,181,0.07))`, border: `1.5px solid ${color}28` }}>
                       <div style={{ width: 52, height: 52, borderRadius: '50%', background: `linear-gradient(135deg, ${color}, ${color}99)`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px' }}>
@@ -636,46 +583,28 @@ export default function DemoClient({
                       </Link>
                     </div>
                   )}
-
                   <div ref={bottomRef} />
                 </div>
               </div>
 
-              {/* Voice error (chat mode) */}
               {voiceError && (
-                <div style={{ margin: '0 24px 4px', padding: '10px 16px', borderRadius: '10px', backgroundColor: '#FFF0EF', border: '1.5px solid #F4736A', fontSize: '13px', fontFamily: 'var(--font-plus-jakarta)', color: '#c0392b', display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F4736A" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
-                  <span><strong>Voice error:</strong> {voiceError}</span>
+                <div className="px-4 sm:px-6" style={{ paddingBottom: '4px', flexShrink: 0 }}>
+                  <div style={{ maxWidth: '672px', margin: '0 auto', padding: '10px 16px', borderRadius: '10px', backgroundColor: '#FFF0EF', border: '1.5px solid #F4736A', fontSize: '13px', fontFamily: 'var(--font-plus-jakarta)', color: '#c0392b', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F4736A" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+                    <span><strong>Voice error:</strong> {voiceError}</span>
+                  </div>
                 </div>
               )}
 
-              {/* Input bar */}
               {!limitReached && (
-                <div style={{ padding: '14px 24px 20px', backgroundColor: 'var(--md-bg)', borderTop: '1px solid rgba(232,224,213,0.5)', flexShrink: 0 }}>
-                  <div style={{ maxWidth: '580px', margin: '0 auto' }}>
+                <div className="px-4 sm:px-6" style={{ paddingTop: '14px', paddingBottom: '20px', backgroundColor: 'var(--md-bg)', flexShrink: 0 }}>
+                  <div style={{ maxWidth: '672px', margin: '0 auto' }}>
                     <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px' }}>
                       <div style={{ flex: 1, display: 'flex', alignItems: 'flex-end', padding: '10px 18px', borderRadius: '50px', border: '1.5px solid var(--md-border)', backgroundColor: 'var(--md-bg)', boxShadow: '0 2px 8px rgba(45,45,45,0.05)', transition: 'border-color 0.2s, box-shadow 0.2s' }}>
-                        <textarea
-                          ref={inputRef}
-                          value={input}
-                          onChange={(e) => setInput(e.target.value)}
-                          onKeyDown={handleKeyDown}
-                          placeholder={`Ask Dr. ${firstName} anything…`}
-                          rows={1}
-                          disabled={isLoading}
-                          style={{ flex: 1, resize: 'none', border: 'none', outline: 'none', backgroundColor: 'transparent', fontFamily: 'var(--font-plus-jakarta)', fontSize: '15px', color: 'var(--md-text)', lineHeight: '1.5', maxHeight: '96px', overflowY: 'auto' }}
-                        />
+                        <textarea ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} placeholder={`Ask Dr. ${firstName} anything…`} rows={1} disabled={isLoading} style={{ flex: 1, resize: 'none', border: 'none', outline: 'none', backgroundColor: 'transparent', fontFamily: 'var(--font-plus-jakarta)', fontSize: '15px', color: 'var(--md-text)', lineHeight: '1.5', maxHeight: '96px', overflowY: 'auto' }} />
                       </div>
-                      <button
-                        type="button"
-                        onClick={sendMessage}
-                        disabled={isLoading || !input.trim()}
-                        style={{ width: 44, height: 44, borderRadius: '50%', background: input.trim() ? 'linear-gradient(135deg, #F4736A, #F9A842)' : '#E8E0D5', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: input.trim() && !isLoading ? 'pointer' : 'not-allowed', boxShadow: input.trim() ? '0 4px 14px rgba(244,115,106,0.30)' : 'none', transition: 'all 0.2s', flexShrink: 0, opacity: isLoading ? 0.65 : 1 }}
-                        className={input.trim() && !isLoading ? 'hover:-translate-y-0.5' : ''}
-                      >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={input.trim() ? 'white' : 'var(--md-text-secondary)'} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
-                        </svg>
+                      <button type="button" onClick={sendMessage} disabled={isLoading || !input.trim()} style={{ width: 44, height: 44, borderRadius: '50%', background: input.trim() ? 'linear-gradient(135deg, #F4736A, #F9A842)' : '#E8E0D5', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: input.trim() && !isLoading ? 'pointer' : 'not-allowed', boxShadow: input.trim() ? '0 4px 14px rgba(244,115,106,0.30)' : 'none', transition: 'all 0.2s', flexShrink: 0, opacity: isLoading ? 0.65 : 1 }} className={input.trim() && !isLoading ? 'hover:-translate-y-0.5' : ''}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={input.trim() ? 'white' : 'var(--md-text-secondary)'} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
                       </button>
                     </div>
                     <p style={{ fontSize: '11px', color: 'var(--md-text-secondary)', fontFamily: 'var(--font-plus-jakarta)', textAlign: 'center', marginTop: '8px' }}>
@@ -685,313 +614,176 @@ export default function DemoClient({
                 </div>
               )}
             </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
 
-            {/* ══════════════ VOICE PANEL ══════════════
-                Always mounted. Individual elements fade in with stagger after avatar arrives.
-                pointerEvents disabled when not in voice mode to prevent invisible clicks.
-            */}
-            <div
-              style={{
-                position: 'absolute', inset: 0,
-                display: 'flex', flexDirection: 'column', overflow: 'hidden',
-                pointerEvents: isVoiceMode ? 'auto' : 'none',
-              }}
-            >
-              {/* Error banner */}
-              {voiceError && isVoiceMode && (
-                <div style={{ margin: '12px 24px 0', padding: '10px 16px', borderRadius: '10px', backgroundColor: '#FFF0EF', border: '1.5px solid #F4736A', fontSize: '13px', fontFamily: 'var(--font-plus-jakarta)', color: '#c0392b', display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F4736A" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
-                  <span><strong>Voice error:</strong> {voiceError}</span>
-                </div>
-              )}
+      {/* ── VOICE BACKGROUND (exits over 600ms — spec requirement) ──────
+          Separate from the content layer so it can have an independent
+          exit duration. isExitingVoice keeps content at opacity:0 while
+          this layer fades, preventing any flash. */}
+      <AnimatePresence>
+        {isVoiceMode && (
+          <motion.div
+            key="voice-bg"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.6 }}
+            style={{ position: 'fixed', inset: 0, zIndex: 100, overflow: 'hidden', pointerEvents: 'none' }}
+          >
+            <div className="voice-blob" style={{ width: 600, height: 600, top: '-150px', left: '-150px', backgroundColor: '#F4736A', opacity: 0.55, '--blob-duration': '16s' } as React.CSSProperties} />
+            <div className="voice-blob" style={{ width: 700, height: 700, bottom: '-200px', right: '-150px', backgroundColor: '#3DBDB5', opacity: 0.45, '--blob-duration': '20s', '--blob-delay': '-7s' } as React.CSSProperties} />
+            <div className="voice-blob" style={{ width: 450, height: 450, top: '30%', left: '35%', backgroundColor: '#A78BCA', opacity: 0.45, '--blob-duration': '25s', '--blob-delay': '-12s' } as React.CSSProperties} />
+            <div className="voice-blob" style={{ width: 400, height: 400, bottom: '10%', left: '5%', backgroundColor: '#F9A842', opacity: 0.40, '--blob-duration': '18s', '--blob-delay': '-4s' } as React.CSSProperties} />
+            <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(15,10,30,0.42)' }} />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-              {/* Center section — overlapping active UI + ended card */}
-              <div
-                style={{ flex: 1, position: 'relative' }}
-                className="pt-16 md:pt-8"
-              >
-
-              {/* ACTIVE voice UI — fades out when session ends */}
-              <motion.div
-                initial={false}
-                animate={{ opacity: voiceSessionEnded ? 0 : 1 }}
-                transition={{ duration: 0.5, ease: 'easeInOut' }}
-                style={{
-                  position: 'absolute', inset: 0,
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                  padding: '32px 24px 0',
-                  pointerEvents: voiceSessionEnded ? 'none' : 'auto',
-                }}
-              >
-                {/* 160×160 avatar container */}
-                <div style={{ position: 'relative', width: 160, height: 160, flexShrink: 0, marginBottom: 28 }}>
-
-                  {/*
-                    Rings — fade in softly starting 200ms before avatar fully settles (t=1.0s).
-                    Pulsing animation reacts to isSpeaking.
-                  */}
-                  <motion.div
-                    initial={false}
-                    animate={{ opacity: isVoiceMode ? 1 : 0 }}
-                    transition={voiceFadeIn(1.0)}
-                    style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
-                  >
-                    {/* Outer glow */}
-                    <motion.div
-                      animate={{ scale: isSpeaking ? [1, 1.22, 1] : [1, 1.07, 1], opacity: isSpeaking ? [0.36, 0, 0.36] : [0.13, 0, 0.13] }}
-                      transition={{ duration: isSpeaking ? 1.1 : 3.0, repeat: Infinity, ease: 'easeOut' }}
-                      style={{ position: 'absolute', inset: -20, borderRadius: '50%', backgroundColor: color }}
-                    />
-                    {/* Inner border ring */}
-                    <motion.div
-                      animate={{ scale: isSpeaking ? [1, 1.09, 1, 1.06, 1] : [1, 1.03, 1], opacity: isSpeaking ? [0.75, 1, 0.75, 0.9, 0.75] : [0.28, 0.48, 0.28] }}
-                      transition={{ duration: isSpeaking ? 1.0 : 2.6, repeat: Infinity, ease: 'easeInOut' }}
-                      style={{ position: 'absolute', inset: -10, borderRadius: '50%', border: `2.5px solid ${color}` }}
-                    />
-                  </motion.div>
-
-                  {/*
-                    Avatar via layoutId.
-                    Conditionally rendered: when isVoiceMode is true this mounts and framer-motion
-                    glides it from the sidebar snapshot position to here over 1.2s easeInOut.
-                    When isVoiceMode becomes false this unmounts and the sidebar instance takes over,
-                    gliding back over the same 1.2s.
-                  */}
-                  {isVoiceMode && (
-                    <motion.div
-                      layoutId="doctor-avatar"
-                      style={{ position: 'absolute', inset: 0, borderRadius: '50%', overflow: 'hidden', zIndex: 1 }}
-                      transition={AVATAR_TRANSITION}
-                    >
-                      <AvatarContent photoSignedUrl={photoSignedUrl} doctorName={doctorName} specialty={specialty} />
-                    </motion.div>
-                  )}
-                </div>
-
-                {/* Name — fades in at t=1.2s (avatar just arrived) */}
-                <motion.h2
-                  initial={false}
-                  animate={{ opacity: isVoiceMode ? 1 : 0 }}
-                  transition={voiceFadeIn(1.2)}
-                  style={{ fontFamily: 'var(--font-lora)', fontSize: '26px', fontWeight: 600, color: 'var(--md-text)', margin: 0, textAlign: 'center', lineHeight: 1.2 }}
-                >
-                  Dr. {doctorName}
-                </motion.h2>
-
-                {/* Specialty badge — t=1.35s */}
-                <motion.span
-                  initial={false}
-                  animate={{ opacity: isVoiceMode ? 1 : 0 }}
-                  transition={voiceFadeIn(1.35)}
-                  style={{ display: 'inline-block', marginTop: '10px', padding: '4px 14px', borderRadius: '50px', backgroundColor: `${color}1e`, color, fontSize: '12px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 600 }}
-                >
-                  {specialty}
-                </motion.span>
-
-                {/* Status text — t=1.5s, cross-fades between states while visible */}
-                <motion.div
-                  initial={false}
-                  animate={{ opacity: isVoiceMode ? 1 : 0 }}
-                  transition={voiceFadeIn(1.5)}
-                  style={{ marginTop: '22px' }}
-                >
-                  <AnimatePresence mode="wait">
-                    <motion.p
-                      key={voiceStatusText}
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -6 }}
-                      transition={{ duration: 0.22 }}
-                      style={{
-                        fontSize: '15px', fontFamily: 'var(--font-plus-jakarta)', margin: 0,
-                        color: voiceStatus === 'active' ? color : 'var(--md-text-secondary)',
-                        fontWeight: voiceStatus === 'active' ? 600 : 400,
-                        textAlign: 'center', display: 'flex', alignItems: 'center', gap: '8px',
-                      }}
-                    >
-                      {isVoiceActive && (
-                        <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', backgroundColor: color, flexShrink: 0, animation: 'pulse 1.5s infinite' }} />
-                      )}
-                      {voiceStatusText}
-                    </motion.p>
-                  </AnimatePresence>
-                </motion.div>
-              </motion.div>
-
-              {/* ENDED — end state card fades in over the active UI */}
-              <motion.div
-                initial={false}
-                animate={{ opacity: voiceSessionEnded ? 1 : 0 }}
-                transition={{ duration: 0.5, ease: 'easeInOut', delay: voiceSessionEnded ? 0.4 : 0 }}
-                style={{
-                  position: 'absolute', inset: 0,
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                  padding: '32px 24px',
-                  pointerEvents: voiceSessionEnded ? 'auto' : 'none',
-                }}
-              >
-                <div style={{ backgroundColor: 'white', borderRadius: '24px', padding: '40px 36px', boxShadow: '0 8px 40px rgba(45,45,45,0.10)', border: '1.5px solid rgba(232,224,213,0.6)', textAlign: 'center', maxWidth: '380px', width: '100%' }}>
-                  <div style={{ width: 52, height: 52, borderRadius: '50%', background: `${color}1e`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
-                    </svg>
-                  </div>
-                  <h3 style={{ fontFamily: 'var(--font-lora)', fontSize: '22px', fontWeight: 600, color: 'var(--md-text)', marginBottom: '8px', lineHeight: 1.3 }}>
-                    It looks like you stepped away.
-                  </h3>
-                  <p style={{ fontSize: '14px', fontFamily: 'var(--font-plus-jakarta)', color: 'var(--md-text-secondary)', lineHeight: 1.65, marginBottom: '28px' }}>
-                    Your session has ended.
-                  </p>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <button
-                      onClick={handleResumeSession}
-                      style={{ padding: '12px 28px', borderRadius: '50px', border: 'none', background: 'linear-gradient(135deg, #F4736A, #F9A842)', color: 'white', fontSize: '14px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 16px rgba(244,115,106,0.28)' }}
-                    >
-                      Resume conversation
-                    </button>
-                    <Link
-                      href={`/doctor/${doctorId}`}
-                      style={{ padding: '12px 28px', borderRadius: '50px', border: '1.5px solid #3DBDB5', color: '#3DBDB5', fontSize: '14px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 600, textDecoration: 'none', display: 'block', textAlign: 'center' }}
-                    >
-                      Book an appointment
-                    </Link>
-                  </div>
-                </div>
-              </motion.div>
-
+      {/* ── VOICE CONTENT (exits over 400ms during isExitingVoice phase) ──
+          Conditioned on !isExitingVoice so AnimatePresence triggers its
+          400ms exit the moment the user taps "Chat", before isVoiceMode flips. */}
+      <AnimatePresence>
+        {isVoiceMode && !isExitingVoice && (
+          <motion.div
+            key="voice-content"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4 }}
+            style={{ position: 'fixed', inset: 0, zIndex: 101, overflow: 'hidden' }}
+          >
+            {/* Header: logo + mode toggle + message counter */}
+            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 24px' }}>
+              {/* Faint Prelude logo mark */}
+              <svg width="28" height="28" viewBox="0 0 36 36" fill="none" opacity={0.35}>
+                <rect x="1" y="1" width="30" height="25" rx="8" fill="white" />
+                <path d="M5 26 L2 33 L12 26" fill="white" />
+                <path d="M4 13.5 C6 13.5 7 10 9 10 C11 10 12 13.5 14 13.5 C16 13.5 17 11 19 11 C21 11 22 13.5 24 13.5 C26 13.5 27 12 28 12" stroke="#F4736A" strokeWidth="2" strokeLinecap="round" fill="none" />
+              </svg>
+              {voiceEnabled && <ModeToggle isVoiceMode={true} onChat={handleSwitchToChat} onVoice={handleSwitchToVoice} color={color} dark />}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, fontFamily: 'var(--font-plus-jakarta)', fontWeight: 500, color: 'rgba(255,255,255,0.7)', minWidth: voiceEnabled ? 120 : 0, justifyContent: 'flex-end' }}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+                {messagesRemaining} left
               </div>
-
-              {/* Bottom controls — fades out when session ends */}
-              {!limitReached && (
-                <motion.div
-                  initial={false}
-                  animate={{ opacity: voiceSessionEnded ? 0 : 1 }}
-                  transition={{ duration: 0.3, ease: 'easeInOut' }}
-                  style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '0 24px 36px', gap: '20px', flexShrink: 0, pointerEvents: voiceSessionEnded ? 'none' : 'auto' }}
-                >
-
-                  {/* "Or type a message" input — t=1.65s */}
-                  <motion.div
-                    initial={false}
-                    animate={{ opacity: isVoiceMode ? 1 : 0 }}
-                    transition={voiceFadeIn(1.65)}
-                    style={{ width: '100%', maxWidth: '420px' }}
-                  >
-                    <p style={{ fontSize: '11px', fontFamily: 'var(--font-plus-jakarta)', color: 'var(--md-text-secondary)', textAlign: 'center', marginBottom: '10px', letterSpacing: '0.03em', textTransform: 'uppercase', fontWeight: 600 }}>
-                      Or type a message
-                    </p>
-                    <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px' }}>
-                      <div style={{ flex: 1, display: 'flex', alignItems: 'flex-end', padding: '10px 18px', borderRadius: '50px', border: '1.5px solid var(--md-border)', backgroundColor: 'var(--md-bg)', boxShadow: '0 2px 8px rgba(45,45,45,0.05)' }}>
-                        <textarea
-                          ref={voiceInputRef}
-                          value={voiceInput}
-                          onChange={(e) => { setVoiceInput(e.target.value); resetInactivityTimer() }}
-                          onKeyDown={handleVoiceKeyDown}
-                          placeholder={`Message Dr. ${firstName}…`}
-                          rows={1}
-                          disabled={isLoading}
-                          style={{ flex: 1, resize: 'none', border: 'none', outline: 'none', backgroundColor: 'transparent', fontFamily: 'var(--font-plus-jakarta)', fontSize: '15px', color: 'var(--md-text)', lineHeight: '1.5', maxHeight: '72px', overflowY: 'auto' }}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={sendVoiceText}
-                        disabled={isLoading || !voiceInput.trim()}
-                        style={{ width: 44, height: 44, borderRadius: '50%', background: voiceInput.trim() ? 'linear-gradient(135deg, #F4736A, #F9A842)' : '#E8E0D5', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: voiceInput.trim() && !isLoading ? 'pointer' : 'not-allowed', boxShadow: voiceInput.trim() ? '0 4px 14px rgba(244,115,106,0.30)' : 'none', transition: 'all 0.2s', flexShrink: 0, opacity: isLoading ? 0.65 : 1 }}
-                      >
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={voiceInput.trim() ? 'white' : 'var(--md-text-secondary)'} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                          <line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
-                        </svg>
-                      </button>
-                    </div>
-                  </motion.div>
-
-                  {/* Microphone button — t=1.8s */}
-                  <motion.div
-                    initial={false}
-                    animate={{ opacity: isVoiceMode ? 1 : 0 }}
-                    transition={voiceFadeIn(1.8)}
-                    style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}
-                  >
-                    <motion.button
-                      type="button"
-                      onClick={handleMicClick}
-                      disabled={voiceStatus === 'connecting'}
-                      animate={isVoiceActive
-                        ? { boxShadow: ['0 0 0 0px rgba(244,115,106,0)', '0 0 0 14px rgba(244,115,106,0.14)', '0 0 0 0px rgba(244,115,106,0)'] }
-                        : { boxShadow: '0 6px 20px rgba(244,115,106,0.28)' }
-                      }
-                      transition={isVoiceActive ? { duration: 1.6, repeat: Infinity } : {}}
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.96 }}
-                      style={{
-                        width: 64, height: 64, borderRadius: '50%', border: 'none',
-                        background: isVoiceActive ? `linear-gradient(135deg, ${color}, ${color}cc)` : 'linear-gradient(135deg, #F4736A, #F9A842)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        cursor: voiceStatus === 'connecting' ? 'not-allowed' : 'pointer',
-                        opacity: voiceStatus === 'connecting' ? 0.7 : 1, flexShrink: 0,
-                      }}
-                      title={isVoiceActive ? 'End voice session' : 'Start voice conversation'}
-                    >
-                      {isVoiceActive ? (
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="white"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
-                      ) : (
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M12 2a3 3 0 0 1 3 3v7a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z" />
-                          <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                          <line x1="12" y1="19" x2="12" y2="22" />
-                        </svg>
-                      )}
-                    </motion.button>
-
-                    <p style={{ fontSize: '11px', color: 'var(--md-text-secondary)', fontFamily: 'var(--font-plus-jakarta)', textAlign: 'center', margin: 0 }}>
-                      AI demo — not medical advice
-                    </p>
-                  </motion.div>
-
-                </motion.div>
-              )}
-
-              {/* Inactivity warning toast */}
-              <AnimatePresence>
-                {showWarningToast && isVoiceMode && (
-                  <motion.div
-                    key="inactivity-warning"
-                    initial={{ opacity: 0, y: 16 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 16 }}
-                    transition={{ duration: 0.3, ease: 'easeOut' }}
-                    style={{
-                      position: 'absolute', bottom: 24, left: '50%', transform: 'translateX(-50%)',
-                      zIndex: 20, backgroundColor: 'white', borderRadius: '16px',
-                      padding: '12px 18px', boxShadow: '0 4px 24px rgba(45,45,45,0.12)',
-                      border: '1.5px solid rgba(232,224,213,0.6)',
-                      display: 'flex', alignItems: 'center', gap: '14px', whiteSpace: 'nowrap',
-                    }}
-                  >
-                    <span style={{ fontSize: '13px', fontFamily: 'var(--font-plus-jakarta)', color: 'var(--md-text-secondary)' }}>
-                      Still there? Your session will end in 30 seconds.
-                    </span>
-                    <button
-                      onClick={resetInactivityTimer}
-                      style={{
-                        padding: '6px 16px', borderRadius: '50px', border: 'none',
-                        background: 'linear-gradient(135deg, #F4736A, #F9A842)',
-                        color: 'white', fontSize: '13px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 600,
-                        cursor: 'pointer', flexShrink: 0,
-                      }}
-                    >
-                      Keep going
-                    </button>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
             </div>
 
-          </div>
-        </div>
-      </div>
+            {/* Avatar ring — fades in after avatar lands (avatarLanded), lives here
+                so it exits with the content layer during the 400ms phase. */}
+            <motion.div
+              animate={{ opacity: avatarLanded ? 1 : 0 }}
+              transition={{ duration: 0.5 }}
+              style={{ position: 'absolute', top: 'calc(50% - 250px)', left: 'calc(50% - 100px)', width: 200, height: 200, pointerEvents: 'none', zIndex: 2 }}
+            >
+              <div style={{ position: 'absolute', inset: -14, borderRadius: '50%', border: `3px solid ${color}`, opacity: 0.4 }} />
+              <div style={{ position: 'absolute', inset: -14, borderRadius: '50%', border: `3px solid ${color}`, animation: 'avatar-ring-pulse 1.4s ease-in-out infinite', animationPlayState: isSpeaking ? 'running' : 'paused', opacity: isSpeaking ? 1 : 0, transition: 'opacity 300ms ease' }} />
+            </motion.div>
+
+            {/* Name / specialty / status / input / mic */}
+            <motion.div
+              animate={{ opacity: voiceSessionEnded ? 0 : 1 }}
+              transition={{ duration: 0.4 }}
+              style={{ position: 'absolute', top: 'calc(50% + 4px)', left: 0, right: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '0 24px', zIndex: 5, pointerEvents: voiceSessionEnded ? 'none' : 'auto' }}
+            >
+              <motion.h2 initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 1.7 }} style={{ fontFamily: 'var(--font-lora)', fontSize: 32, fontWeight: 600, color: 'white', margin: 0, textAlign: 'center', lineHeight: 1.2 }}>
+                Dr. {doctorName}
+              </motion.h2>
+              <motion.span initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 1.85 }} style={{ display: 'inline-block', marginTop: 12, padding: '4px 16px', borderRadius: '50px', backgroundColor: `${color}40`, color: 'white', fontSize: 12, fontFamily: 'var(--font-plus-jakarta)', fontWeight: 600, border: `1px solid ${color}70` }}>
+                {specialty}
+              </motion.span>
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4, delay: 2.0 }} style={{ marginTop: 18 }}>
+                <AnimatePresence mode="wait">
+                  <motion.p key={voiceStatusText} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} transition={{ duration: 0.22 }} style={{ fontSize: 14, fontFamily: 'var(--font-plus-jakarta)', color: 'rgba(255,255,255,0.8)', margin: 0, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontWeight: voiceStatus === 'active' ? 600 : 400 }}>
+                    {isVoiceActive && <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', backgroundColor: 'white', flexShrink: 0, animation: 'pulse 1.5s infinite' }} />}
+                    {voiceStatusText}
+                  </motion.p>
+                </AnimatePresence>
+              </motion.div>
+
+              {!limitReached && (
+                <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 2.15 }} style={{ marginTop: 28, width: '100%', maxWidth: 420, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
+                  <div style={{ width: '100%' }}>
+                    <p style={{ fontSize: 11, fontFamily: 'var(--font-plus-jakarta)', color: 'rgba(255,255,255,0.5)', textAlign: 'center', marginBottom: 10, textTransform: 'uppercase', fontWeight: 600, letterSpacing: '0.03em' }}>Or type a message</p>
+                    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
+                      <div style={{ flex: 1, display: 'flex', alignItems: 'flex-end', padding: '10px 18px', borderRadius: '50px', border: '1.5px solid rgba(255,255,255,0.25)', backgroundColor: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(12px)' }}>
+                        <textarea ref={voiceInputRef} value={voiceInput} onChange={(e) => { setVoiceInput(e.target.value); resetInactivityTimer() }} onKeyDown={handleVoiceKeyDown} placeholder={`Message Dr. ${firstName}…`} rows={1} disabled={isLoading} style={{ flex: 1, resize: 'none', border: 'none', outline: 'none', backgroundColor: 'transparent', fontFamily: 'var(--font-plus-jakarta)', fontSize: 15, color: 'white', lineHeight: '1.5', maxHeight: '72px', overflowY: 'auto' }} />
+                      </div>
+                      <button type="button" onClick={sendVoiceText} disabled={isLoading || !voiceInput.trim()} style={{ width: 44, height: 44, borderRadius: '50%', background: voiceInput.trim() ? 'linear-gradient(135deg, #F4736A, #F9A842)' : 'rgba(255,255,255,0.18)', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: voiceInput.trim() && !isLoading ? 'pointer' : 'not-allowed', transition: 'all 0.2s', flexShrink: 0, opacity: isLoading ? 0.65 : 1 }}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={voiceInput.trim() ? 'white' : 'rgba(255,255,255,0.5)'} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+                    <motion.button type="button" onClick={handleMicClick} disabled={voiceStatus === 'connecting'} animate={isVoiceActive ? { boxShadow: ['0 0 0 0px rgba(244,115,106,0)', '0 0 0 14px rgba(244,115,106,0.2)', '0 0 0 0px rgba(244,115,106,0)'] } : { boxShadow: '0 6px 20px rgba(244,115,106,0.35)' }} transition={isVoiceActive ? { duration: 1.6, repeat: Infinity } : {}} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.96 }} style={{ width: 64, height: 64, borderRadius: '50%', border: 'none', background: isVoiceActive ? `linear-gradient(135deg, ${color}, ${color}cc)` : 'linear-gradient(135deg, #F4736A, #F9A842)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: voiceStatus === 'connecting' ? 'not-allowed' : 'pointer', opacity: voiceStatus === 'connecting' ? 0.7 : 1, flexShrink: 0 }}>
+                      {isVoiceActive
+                        ? <svg width="22" height="22" viewBox="0 0 24 24" fill="white"><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
+                        : <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a3 3 0 0 1 3 3v7a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="22" /></svg>}
+                    </motion.button>
+                    <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.45)', fontFamily: 'var(--font-plus-jakarta)', textAlign: 'center', margin: 0 }}>AI demo — not medical advice</p>
+                  </div>
+                </motion.div>
+              )}
+            </motion.div>
+
+            {/* Ended state card */}
+            <AnimatePresence>
+              {voiceSessionEnded && (
+                <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.5, delay: 0.4 }} style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '32px 24px', zIndex: 6 }}>
+                  <div style={{ backgroundColor: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(24px)', borderRadius: '24px', padding: '40px 36px', border: '1.5px solid rgba(255,255,255,0.2)', textAlign: 'center', maxWidth: '380px', width: '100%' }}>
+                    <div style={{ width: 52, height: 52, borderRadius: '50%', background: `${color}40`, border: `1.5px solid ${color}70`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+                    </div>
+                    <h3 style={{ fontFamily: 'var(--font-lora)', fontSize: '22px', fontWeight: 600, color: 'white', marginBottom: '8px', lineHeight: 1.3 }}>It looks like you stepped away.</h3>
+                    <p style={{ fontSize: '14px', fontFamily: 'var(--font-plus-jakarta)', color: 'rgba(255,255,255,0.7)', lineHeight: 1.65, marginBottom: '28px' }}>Your session has ended.</p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <button onClick={handleResumeSession} style={{ padding: '12px 28px', borderRadius: '50px', border: 'none', background: 'linear-gradient(135deg, #F4736A, #F9A842)', color: 'white', fontSize: '14px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 16px rgba(244,115,106,0.35)' }}>Resume conversation</button>
+                      <Link href={`/doctor/${doctorId}`} style={{ padding: '12px 28px', borderRadius: '50px', border: '1.5px solid rgba(255,255,255,0.35)', color: 'rgba(255,255,255,0.85)', fontSize: '14px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 600, textDecoration: 'none', display: 'block', textAlign: 'center' }}>Book an appointment</Link>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Inactivity warning toast */}
+            <AnimatePresence>
+              {showWarningToast && (
+                <motion.div key="inactivity-warning" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }} transition={{ duration: 0.3, ease: 'easeOut' }} style={{ position: 'absolute', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 20, backgroundColor: 'rgba(255,255,255,0.14)', backdropFilter: 'blur(16px)', borderRadius: '16px', padding: '12px 18px', border: '1.5px solid rgba(255,255,255,0.22)', display: 'flex', alignItems: 'center', gap: '14px', whiteSpace: 'nowrap' }}>
+                  <span style={{ fontSize: '13px', fontFamily: 'var(--font-plus-jakarta)', color: 'rgba(255,255,255,0.85)' }}>Still there? Your session will end in 30 seconds.</span>
+                  <button onClick={resetInactivityTimer} style={{ padding: '6px 16px', borderRadius: '50px', border: 'none', background: 'linear-gradient(135deg, #F4736A, #F9A842)', color: 'white', fontSize: '13px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}>Keep going</button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {voiceError && (
+              <div style={{ position: 'absolute', top: 64, left: 24, right: 24, zIndex: 10, padding: '10px 16px', borderRadius: '10px', backgroundColor: 'rgba(244,115,106,0.18)', backdropFilter: 'blur(8px)', border: '1.5px solid rgba(244,115,106,0.5)', fontSize: '13px', fontFamily: 'var(--font-plus-jakarta)', color: 'white', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>
+                <span><strong>Voice error:</strong> {voiceError}</span>
+              </div>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ── VOICE CENTER AVATAR — only ONE layoutId element in DOM at a time ──
+          This mounts when isVoiceMode=true and unmounts when isVoiceMode=false.
+          Framer Motion captures its position on unmount, then animates the chat
+          avatar (which mounts simultaneously) from that captured position to its
+          natural 48px slot position over 1.2s. zIndex 200 keeps it above the
+          fading background layer during the glide back. */}
+      {isVoiceMode && (
+        <motion.div
+          layoutId="doctor-avatar"
+          style={{ position: 'fixed', top: 'calc(50% - 250px)', left: 'calc(50% - 100px)', width: 200, height: 200, borderRadius: '50%', overflow: 'hidden', zIndex: 300 }}
+          transition={{ type: 'tween', duration: 1.2, ease: 'easeInOut', delay: avatarLanded ? 0 : 0.5 }}
+          onLayoutAnimationComplete={() => { if (isVoiceMode) setAvatarLanded(true) }}
+        >
+          <AvatarImg photoUrl={photoUrlRef.current} doctorName={doctorName} specialty={specialty} />
+        </motion.div>
+      )}
+
     </LayoutGroup>
   )
 }

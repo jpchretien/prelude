@@ -14,22 +14,6 @@ export default function Navbar() {
         {/* Logo */}
         <Logo href="/" />
 
-        {/* Nav links */}
-        <div className="hidden md:flex items-center gap-8">
-          <Link
-            href="/browse"
-            style={{
-              color: 'var(--md-text-secondary)',
-              fontSize: '15px',
-              fontFamily: 'var(--font-plus-jakarta)',
-              textDecoration: 'none',
-            }}
-            className="hover:opacity-70 transition-opacity"
-          >
-            Browse Doctors
-          </Link>
-        </div>
-
         {/* CTA */}
         <div className="flex items-center gap-3">
           <Link

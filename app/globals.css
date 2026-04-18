@@ -185,6 +185,28 @@
 .md-typing-dot:nth-child(2) { animation-delay: 0.2s; }
 .md-typing-dot:nth-child(3) { animation-delay: 0.4s; }
 
+/* Avatar ring pulse — plays when doctor is speaking, paused otherwise */
+@keyframes avatar-ring-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.7; }
+  50% { transform: scale(1.18); opacity: 0; }
+}
+
+/* Voice mode animated background blobs */
+@keyframes voice-blob-shift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  25% { transform: translate(50px, -40px) scale(1.06); }
+  50% { transform: translate(-30px, 25px) scale(0.95); }
+  75% { transform: translate(40px, 50px) scale(1.04); }
+}
+
+.voice-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  animation: voice-blob-shift var(--blob-duration, 14s) ease-in-out infinite;
+  animation-delay: var(--blob-delay, 0s);
+}
+
 /* Auth input style */
 .auth-input {
   background-color: #FDFAF6;

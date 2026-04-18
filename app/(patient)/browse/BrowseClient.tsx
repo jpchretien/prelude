@@ -2,7 +2,6 @@
 
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
 import { motion, AnimatePresence } from 'framer-motion'
 import DoctorAvatar from '@/components/prelude/DoctorAvatar'
 import { getSpecialtyColor } from '@/lib/specialty'
@@ -253,7 +252,7 @@ function DoctorCard({ doctor }: { doctor: Doctor }) {
   return (
     <motion.div
       variants={cardVariants}
-      onClick={() => router.push(`/patient/doctor/${doctor.id}`)}
+      onClick={() => router.push(`/doctor/${doctor.id}`)}
       whileHover={{
         y: -4,
         boxShadow: `0 16px 48px ${color}38`,
@@ -398,9 +397,9 @@ function DoctorCard({ doctor }: { doctor: Doctor }) {
       </p>
 
       {/* Start Demo CTA */}
-      <Link
-        href={`/demo/${doctor.id}`}
-        onClick={(e) => e.stopPropagation()}
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); router.push(`/demo/${doctor.id}`) }}
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -412,12 +411,14 @@ function DoctorCard({ doctor }: { doctor: Doctor }) {
           fontSize: '14px',
           fontFamily: 'var(--font-plus-jakarta)',
           fontWeight: 600,
-          textDecoration: 'none',
+          border: 'none',
+          cursor: 'pointer',
           boxShadow: '0 4px 16px rgba(244,115,106,0.22)',
+          width: '100%',
         }}
       >
         Start Demo
-      </Link>
+      </button>
     </motion.div>
   )
 }
