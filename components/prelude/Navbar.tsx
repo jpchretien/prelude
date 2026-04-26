@@ -1,14 +1,32 @@
+'use client'
+
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import Logo from '@/components/Logo'
 
 export default function Navbar() {
+  const [scrolled, setScrolled] = useState(false)
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 60)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
   return (
     <nav
       style={{
-        backgroundColor: 'var(--md-bg)',
-        boxShadow: '0 1px 0 rgba(232,224,213,0.8)',
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        zIndex: 50,
+        width: '100%',
+        backgroundColor: scrolled ? 'rgba(253, 250, 246, 0.7)' : 'transparent',
+        backdropFilter: scrolled ? 'blur(12px)' : 'none',
+        WebkitBackdropFilter: scrolled ? 'blur(12px)' : 'none',
+        transition: 'background-color 200ms ease, backdrop-filter 200ms ease, -webkit-backdrop-filter 200ms ease',
       }}
-      className="sticky top-0 z-50 w-full"
     >
       <div className="mx-auto max-w-6xl flex items-center justify-between px-6 py-4">
         {/* Logo */}

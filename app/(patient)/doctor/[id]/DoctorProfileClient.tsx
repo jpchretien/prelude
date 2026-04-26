@@ -186,7 +186,7 @@ export default function DoctorProfileClient({ doctor }: { doctor: DoctorData }) 
   const visibleSections = SECTIONS.filter((s) => !!doctor[s.key])
 
   return (
-    <main className="flex-1 px-6 py-12">
+    <main className="flex-1 px-6 pt-16 pb-12">
       <div className="max-w-5xl mx-auto">
 
         {/* Back link */}

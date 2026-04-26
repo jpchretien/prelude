@@ -1,6 +1,5 @@
 import { createServiceRoleClient, signStorageUrl } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
-import Navbar from '@/components/prelude/Navbar'
 import DemoClient from './DemoClient'
 import PageTransition from '@/components/prelude/PageTransition'
 
@@ -50,10 +49,9 @@ export default async function DemoPage({ params }: Props) {
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          backgroundColor: 'var(--md-bg)',
+          background: 'linear-gradient(180deg, #FDFAF6 0%, #FDF6F0 100%)',
         }}
       >
-        <Navbar />
         <DemoClient
           doctorId={doctorId}
           doctorName={name}

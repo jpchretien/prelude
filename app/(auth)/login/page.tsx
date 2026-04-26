@@ -75,7 +75,7 @@ export default function LoginPage() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: '40px 16px',
+          padding: '64px 16px 40px',
           position: 'relative',
           zIndex: 1,
         }}

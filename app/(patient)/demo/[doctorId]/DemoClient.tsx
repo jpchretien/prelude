@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { motion, AnimatePresence, LayoutGroup } from 'framer-motion'
 import DoctorAvatar from '@/components/prelude/DoctorAvatar'
 import LoadingScreen from '@/components/prelude/LoadingScreen'
+import Logo from '@/components/Logo'
 import { getSpecialtyColor } from '@/lib/specialty'
 import { useVapiSession } from '@/hooks/useVapiSession'
 
@@ -108,7 +109,7 @@ function ModeToggle({
   dark?: boolean
 }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', backgroundColor: dark ? 'rgba(255,255,255,0.15)' : 'rgba(232,224,213,0.35)', borderRadius: '50px', padding: '3px', gap: '2px' }}>
+    <>
       <button
         onClick={onChat}
         style={{
@@ -143,7 +144,7 @@ function ModeToggle({
         </svg>
         Voice
       </button>
-    </div>
+    </>
   )
 }
 
@@ -157,6 +158,7 @@ export default function DemoClient({
 }: Props) {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
+  const [inputFocused, setInputFocused] = useState(false)
   const [voiceInput, setVoiceInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [isInitializing, setIsInitializing] = useState(true)
@@ -451,10 +453,57 @@ export default function DemoClient({
   return (
     <LayoutGroup>
 
+      {/* ── NAVBAR — fixed above all voice layers; ghosts to 40% opacity in voice mode ── */}
+      <div
+        style={{
+          position: 'fixed', top: 0, left: 0, right: 0, zIndex: 200,
+          backgroundColor: isVoiceMode ? 'transparent' : 'var(--md-bg)',
+          transition: 'background-color 0.4s',
+        }}
+      >
+        <motion.div
+          animate={{ opacity: isVoiceMode ? 0.4 : 1 }}
+          transition={{ duration: 0.4 }}
+          className="mx-auto max-w-6xl flex items-center justify-between px-6 py-4"
+        >
+          <Logo href="/" />
+          <div className="flex items-center gap-3">
+            <Link
+              href="/login"
+              style={{ color: 'var(--md-text-secondary)', fontSize: '14px', fontFamily: 'var(--font-plus-jakarta)', textDecoration: 'none' }}
+              className="hidden md:block hover:opacity-70 transition-opacity"
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/browse"
+              className="inline-flex items-center justify-center transition-all"
+              style={{ background: 'linear-gradient(135deg, #F4736A, #F9A842)', color: '#fff', borderRadius: '24px', padding: '8px 20px', fontSize: '14px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 600, textDecoration: 'none', boxShadow: '0 4px 16px rgba(244,115,106,0.25)' }}
+            >
+              Find a Doctor
+            </Link>
+          </div>
+        </motion.div>
+      </div>
+
+      {/* ── AMBIENT BLOBS — fixed behind all content, only visible in chat mode ── */}
+      <motion.div
+        animate={{ y: [0, -28, 0], x: [0, 18, 0] }}
+        transition={{ duration: 14, ease: 'easeInOut', repeat: Infinity }}
+        style={{ position: 'fixed', bottom: '-160px', left: '-130px', width: 620, height: 620, borderRadius: '50%', backgroundColor: '#F4736A', opacity: 0.05, zIndex: 0, pointerEvents: 'none' }}
+      />
+      <motion.div
+        animate={{ y: [0, 22, 0], x: [0, -22, 0] }}
+        transition={{ duration: 14, ease: 'easeInOut', repeat: Infinity, delay: 3 }}
+        style={{ position: 'fixed', top: '-130px', right: '-160px', width: 540, height: 540, borderRadius: '50%', backgroundColor: '#3DBDB5', opacity: 0.04, zIndex: 0, pointerEvents: 'none' }}
+      />
+
       {/* ── MAIN COLUMN (chat UI) ─────────────────────────────── */}
       {/* overflow switches to visible while avatar is gliding back so the
           Framer Motion transform is not clipped to the column's bounds. */}
-      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: avatarGlidingToChat ? 'visible' : 'hidden', backgroundColor: 'var(--md-bg)' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: avatarGlidingToChat ? 'visible' : 'hidden', backgroundColor: 'transparent' }}>
+        {/* Spacer matching the fixed navbar height so content starts below it */}
+        <div style={{ height: '68px', flexShrink: 0 }} />
 
         {/* ── DOCTOR INFO BAR ────────────────────────────────────
             Always rendered when !isVoiceMode so layoutId has a landing target.
@@ -472,9 +521,10 @@ export default function DemoClient({
                 backgroundColor: chatVisible ? '#ffffff' : 'transparent',
                 borderRadius: '20px',
                 boxShadow: chatVisible ? '0 2px 20px rgba(45,45,45,0.08)' : 'none',
+                borderLeft: chatVisible ? '3px solid #F4736A' : '3px solid transparent',
                 padding: '14px 20px',
                 display: 'flex', alignItems: 'center', gap: '12px',
-                transition: 'background-color 0.35s, box-shadow 0.35s',
+                transition: 'background-color 0.35s, box-shadow 0.35s, border-color 0.35s',
               }}
             >
               {/* Avatar slot — overflow:visible during glide so the scaled-up
@@ -491,9 +541,9 @@ export default function DemoClient({
                 </motion.div>
               </div>
 
-              {/* Info + toggle — invisible until avatar has landed */}
+              {/* Info — invisible until avatar has landed */}
               <motion.div
-                style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '12px' }}
+                style={{ flex: 1, minWidth: 0 }}
                 animate={{ opacity: chatVisible ? 1 : 0 }}
                 transition={{ duration: 0.35 }}
               >
@@ -516,10 +566,21 @@ export default function DemoClient({
                     </span>
                   </div>
                 </div>
-                {voiceEnabled && (
-                  <ModeToggle isVoiceMode={false} onChat={handleSwitchToChat} onVoice={handleSwitchToVoice} color={color} />
-                )}
               </motion.div>
+              {/* Chat-mode toggle — layoutId glides it to/from the voice position above the avatar */}
+              {voiceEnabled && (
+                <motion.div
+                  layoutId="mode-toggle"
+                  style={{ display: 'flex', alignItems: 'center', borderRadius: '50px', padding: '3px', gap: '2px', flexShrink: 0 }}
+                  animate={{ backgroundColor: 'rgba(232,224,213,0.35)', backdropFilter: 'blur(0px)' }}
+                  transition={{
+                    layout: { type: 'tween', duration: 1.2, ease: 'easeInOut' },
+                    default: { duration: 0.4 },
+                  }}
+                >
+                  <ModeToggle isVoiceMode={false} onChat={handleSwitchToChat} onVoice={handleSwitchToVoice} color={color} />
+                </motion.div>
+              )}
             </div>
           </div>
         )}
@@ -540,16 +601,16 @@ export default function DemoClient({
                   {messages.map((msg, i) => {
                     if (msg.role === 'user') {
                       return (
-                        <div key={i} style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '12px' }}>
+                        <motion.div key={i} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '12px' }}>
                           <div style={{ maxWidth: '78%', padding: '11px 16px', background: 'linear-gradient(135deg, #F4736A, #F9A842)', color: '#ffffff', borderRadius: '18px 18px 4px 18px', boxShadow: '0 4px 16px rgba(244,115,106,0.20)', fontSize: '15px', fontFamily: 'var(--font-plus-jakarta)', lineHeight: 1.55 }}>
                             {msg.content}
                           </div>
-                        </div>
+                        </motion.div>
                       )
                     }
                     const isFirst = i === firstAssistantIdx
                     return (
-                      <div key={i} style={{ marginBottom: '12px' }}>
+                      <motion.div key={i} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} style={{ marginBottom: '12px' }}>
                         {isFirst && (
                           <p style={{ fontSize: '11px', fontFamily: 'var(--font-plus-jakarta)', fontWeight: 700, color, marginBottom: '4px', marginLeft: '34px', letterSpacing: '0.02em' }}>
                             Dr. {firstName}
@@ -561,7 +622,7 @@ export default function DemoClient({
                             {msg.content}
                           </div>
                         </div>
-                      </div>
+                      </motion.div>
                     )
                   })}
                   {isTyping && <TypingIndicator color={color} />}
@@ -597,14 +658,12 @@ export default function DemoClient({
               )}
 
               {!limitReached && (
-                <div className="px-4 sm:px-6" style={{ paddingTop: '14px', paddingBottom: '20px', backgroundColor: 'var(--md-bg)', flexShrink: 0 }}>
+                <div className="px-4 sm:px-6" style={{ paddingTop: '14px', paddingBottom: '20px', backgroundColor: 'transparent', flexShrink: 0 }}>
                   <div style={{ maxWidth: '672px', margin: '0 auto' }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px' }}>
-                      <div style={{ flex: 1, display: 'flex', alignItems: 'flex-end', padding: '10px 18px', borderRadius: '50px', border: '1.5px solid var(--md-border)', backgroundColor: 'var(--md-bg)', boxShadow: '0 2px 8px rgba(45,45,45,0.05)', transition: 'border-color 0.2s, box-shadow 0.2s' }}>
-                        <textarea ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} placeholder={`Ask Dr. ${firstName} anything…`} rows={1} disabled={isLoading} style={{ flex: 1, resize: 'none', border: 'none', outline: 'none', backgroundColor: 'transparent', fontFamily: 'var(--font-plus-jakarta)', fontSize: '15px', color: 'var(--md-text)', lineHeight: '1.5', maxHeight: '96px', overflowY: 'auto' }} />
-                      </div>
-                      <button type="button" onClick={sendMessage} disabled={isLoading || !input.trim()} style={{ width: 44, height: 44, borderRadius: '50%', background: input.trim() ? 'linear-gradient(135deg, #F4736A, #F9A842)' : '#E8E0D5', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: input.trim() && !isLoading ? 'pointer' : 'not-allowed', boxShadow: input.trim() ? '0 4px 14px rgba(244,115,106,0.30)' : 'none', transition: 'all 0.2s', flexShrink: 0, opacity: isLoading ? 0.65 : 1 }} className={input.trim() && !isLoading ? 'hover:-translate-y-0.5' : ''}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={input.trim() ? 'white' : 'var(--md-text-secondary)'} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
+                    <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', padding: '10px 52px 10px 18px', borderRadius: '50px', border: '1.5px solid var(--md-border)', backgroundColor: 'var(--md-bg)', boxShadow: inputFocused ? '0 0 0 2px rgba(244,115,106,0.3)' : '0 2px 8px rgba(45,45,45,0.05)', transition: 'border-color 0.2s, box-shadow 0.2s' }}>
+                      <textarea ref={inputRef} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={handleKeyDown} onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)} placeholder={`Ask Dr. ${firstName} anything…`} rows={1} disabled={isLoading} style={{ flex: 1, width: '100%', resize: 'none', border: 'none', outline: 'none', backgroundColor: 'transparent', fontFamily: 'var(--font-plus-jakarta)', fontSize: '15px', color: 'var(--md-text)', lineHeight: '1.5', maxHeight: '96px', overflowY: 'auto' }} />
+                      <button type="button" onClick={sendMessage} disabled={isLoading || !input.trim()} style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', width: 36, height: 36, borderRadius: '50%', background: input.trim() ? 'linear-gradient(135deg, #F4736A, #F9A842)' : '#E8E0D5', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: input.trim() && !isLoading ? 'pointer' : 'not-allowed', boxShadow: input.trim() ? '0 4px 14px rgba(244,115,106,0.30)' : 'none', transition: 'all 0.2s', flexShrink: 0, opacity: isLoading ? 0.65 : 1 }} className={input.trim() && !isLoading ? 'hover:-translate-y-0.5' : ''}>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={input.trim() ? 'white' : 'var(--md-text-secondary)'} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
                       </button>
                     </div>
                     <p style={{ fontSize: '11px', color: 'var(--md-text-secondary)', fontFamily: 'var(--font-plus-jakarta)', textAlign: 'center', marginTop: '8px' }}>
@@ -654,28 +713,20 @@ export default function DemoClient({
             transition={{ duration: 0.4 }}
             style={{ position: 'fixed', inset: 0, zIndex: 101, overflow: 'hidden' }}
           >
-            {/* Header: logo + mode toggle + message counter */}
-            <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 24px' }}>
-              {/* Faint Prelude logo mark */}
-              <svg width="28" height="28" viewBox="0 0 36 36" fill="none" opacity={0.35}>
-                <rect x="1" y="1" width="30" height="25" rx="8" fill="white" />
-                <path d="M5 26 L2 33 L12 26" fill="white" />
-                <path d="M4 13.5 C6 13.5 7 10 9 10 C11 10 12 13.5 14 13.5 C16 13.5 17 11 19 11 C21 11 22 13.5 24 13.5 C26 13.5 27 12 28 12" stroke="#F4736A" strokeWidth="2" strokeLinecap="round" fill="none" />
+            {/* Message counter — positioned below fixed navbar */}
+            <div style={{ position: 'absolute', top: '76px', right: '24px', zIndex: 10, display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, fontFamily: 'var(--font-plus-jakarta)', fontWeight: 500, color: 'rgba(255,255,255,0.7)' }}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
               </svg>
-              {voiceEnabled && <ModeToggle isVoiceMode={true} onChat={handleSwitchToChat} onVoice={handleSwitchToVoice} color={color} dark />}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, fontFamily: 'var(--font-plus-jakarta)', fontWeight: 500, color: 'rgba(255,255,255,0.7)', minWidth: voiceEnabled ? 120 : 0, justifyContent: 'flex-end' }}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                </svg>
-                {messagesRemaining} left
-              </div>
+              {messagesRemaining} left
             </div>
 
-            {/* Avatar ring — fades in after avatar lands (avatarLanded), lives here
-                so it exits with the content layer during the 400ms phase. */}
+            {/* Avatar ring — starts hidden and scaled-down; only fades in after
+                the avatar's layoutId animation completes (avatarLanded = true). */}
             <motion.div
-              animate={{ opacity: avatarLanded ? 1 : 0 }}
-              transition={{ duration: 0.5 }}
+              initial={{ opacity: 0, scale: 0 }}
+              animate={{ opacity: avatarLanded ? 1 : 0, scale: avatarLanded ? 1 : 0 }}
+              transition={{ duration: 0.4 }}
               style={{ position: 'absolute', top: 'calc(50% - 250px)', left: 'calc(50% - 100px)', width: 200, height: 200, pointerEvents: 'none', zIndex: 2 }}
             >
               <div style={{ position: 'absolute', inset: -14, borderRadius: '50%', border: `3px solid ${color}`, opacity: 0.4 }} />
@@ -707,12 +758,10 @@ export default function DemoClient({
                 <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, delay: 2.15 }} style={{ marginTop: 28, width: '100%', maxWidth: 420, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
                   <div style={{ width: '100%' }}>
                     <p style={{ fontSize: 11, fontFamily: 'var(--font-plus-jakarta)', color: 'rgba(255,255,255,0.5)', textAlign: 'center', marginBottom: 10, textTransform: 'uppercase', fontWeight: 600, letterSpacing: '0.03em' }}>Or type a message</p>
-                    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
-                      <div style={{ flex: 1, display: 'flex', alignItems: 'flex-end', padding: '10px 18px', borderRadius: '50px', border: '1.5px solid rgba(255,255,255,0.25)', backgroundColor: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(12px)' }}>
-                        <textarea ref={voiceInputRef} value={voiceInput} onChange={(e) => { setVoiceInput(e.target.value); resetInactivityTimer() }} onKeyDown={handleVoiceKeyDown} placeholder={`Message Dr. ${firstName}…`} rows={1} disabled={isLoading} style={{ flex: 1, resize: 'none', border: 'none', outline: 'none', backgroundColor: 'transparent', fontFamily: 'var(--font-plus-jakarta)', fontSize: 15, color: 'white', lineHeight: '1.5', maxHeight: '72px', overflowY: 'auto' }} />
-                      </div>
-                      <button type="button" onClick={sendVoiceText} disabled={isLoading || !voiceInput.trim()} style={{ width: 44, height: 44, borderRadius: '50%', background: voiceInput.trim() ? 'linear-gradient(135deg, #F4736A, #F9A842)' : 'rgba(255,255,255,0.18)', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: voiceInput.trim() && !isLoading ? 'pointer' : 'not-allowed', transition: 'all 0.2s', flexShrink: 0, opacity: isLoading ? 0.65 : 1 }}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={voiceInput.trim() ? 'white' : 'rgba(255,255,255,0.5)'} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
+                    <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', padding: '10px 52px 10px 18px', borderRadius: '50px', border: '1.5px solid rgba(255,255,255,0.25)', backgroundColor: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(12px)' }}>
+                      <textarea ref={voiceInputRef} value={voiceInput} onChange={(e) => { setVoiceInput(e.target.value); resetInactivityTimer() }} onKeyDown={handleVoiceKeyDown} placeholder={`Message Dr. ${firstName}…`} rows={1} disabled={isLoading} style={{ flex: 1, width: '100%', resize: 'none', border: 'none', outline: 'none', backgroundColor: 'transparent', fontFamily: 'var(--font-plus-jakarta)', fontSize: 15, color: 'white', lineHeight: '1.5', maxHeight: '72px', overflowY: 'auto' }} />
+                      <button type="button" onClick={sendVoiceText} disabled={isLoading || !voiceInput.trim()} style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', width: 36, height: 36, borderRadius: '50%', background: voiceInput.trim() ? 'linear-gradient(135deg, #F4736A, #F9A842)' : 'rgba(255,255,255,0.18)', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: voiceInput.trim() && !isLoading ? 'pointer' : 'not-allowed', transition: 'all 0.2s', flexShrink: 0, opacity: isLoading ? 0.65 : 1 }}>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={voiceInput.trim() ? 'white' : 'rgba(255,255,255,0.5)'} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
                       </button>
                     </div>
                   </div>
@@ -782,6 +831,26 @@ export default function DemoClient({
         >
           <AvatarImg photoUrl={photoUrlRef.current} doctorName={doctorName} specialty={specialty} />
         </motion.div>
+      )}
+
+      {/* ── VOICE POSITION TOGGLE — travels with the avatar ─────────────────
+          Same pattern as the voice center avatar: renders when isVoiceMode,
+          sits just above the avatar, and shares layoutId="mode-toggle" with the
+          chat-mode toggle so framer-motion coordinates their shared transition. */}
+      {isVoiceMode && voiceEnabled && (
+        <div style={{ position: 'fixed', top: 'calc(50% - 330px)', left: 0, right: 0, display: 'flex', justifyContent: 'center', zIndex: 300, pointerEvents: 'none' }}>
+          <motion.div
+            layoutId="mode-toggle"
+            style={{ display: 'flex', alignItems: 'center', borderRadius: '50px', padding: '3px', gap: '2px', pointerEvents: isExitingVoice ? 'none' : 'auto' }}
+            animate={{ backgroundColor: 'rgba(255,255,255,0.20)', backdropFilter: 'blur(8px)' }}
+            transition={{
+              layout: { type: 'tween', duration: 1.2, ease: 'easeInOut', delay: avatarLanded ? 0 : 0.5 },
+              default: { duration: 0.4 },
+            }}
+          >
+            <ModeToggle isVoiceMode={true} onChat={handleSwitchToChat} onVoice={handleSwitchToVoice} color={color} dark />
+          </motion.div>
+        </div>
       )}
 
     </LayoutGroup>
