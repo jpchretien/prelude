@@ -30,6 +30,7 @@ export default async function DoctorProfilePage({ params }: Props) {
       intro_video_url,
       photo_url,
       is_published,
+      verification_status,
       profiles!user_id(full_name)
     `)
     .eq('id', id)
@@ -69,6 +70,7 @@ export default async function DoctorProfilePage({ params }: Props) {
             videoSignedUrl,
             photoSignedUrl,
             name,
+            verification_status: (data as { verification_status?: string | null }).verification_status ?? null,
           }}
         />
       </div>

@@ -21,6 +21,7 @@ export interface DoctorData {
   videoSignedUrl: string | null
   photoSignedUrl: string | null
   name: string
+  verification_status: string | null
 }
 
 // Section icon variants
@@ -289,7 +290,6 @@ export default function DoctorProfileClient({ doctor }: { doctor: DoctorData }) 
                 style={{
                   display: 'inline-block',
                   marginTop: '12px',
-                  marginBottom: '24px',
                   padding: '5px 18px',
                   borderRadius: '50px',
                   backgroundColor: `${color}22`,
@@ -301,6 +301,34 @@ export default function DoctorProfileClient({ doctor }: { doctor: DoctorData }) 
               >
                 {doctor.specialty ?? 'General Practice'}
               </span>
+
+              {/* Verified badge */}
+              {doctor.verification_status === 'verified' && (
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    marginTop: '8px',
+                    marginBottom: '24px',
+                    padding: '4px 12px',
+                    borderRadius: '999px',
+                    background: '#EFF8F4',
+                    border: '1.5px solid #72B89A40',
+                    color: '#72B89A',
+                    fontSize: '12px',
+                    fontFamily: 'var(--font-plus-jakarta)',
+                    fontWeight: 700,
+                    letterSpacing: '0.04em',
+                  }}
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                    <circle cx="6" cy="6" r="6" fill="#72B89A" />
+                    <path d="M3 6l2 2 4-4" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  Verified Professional
+                </div>
+              )}
 
               {/* Clinic / location / years */}
               <div

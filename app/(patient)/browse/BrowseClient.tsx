@@ -14,6 +14,7 @@ type Doctor = {
   bedside_manner: string | null
   intro_video_url: string | null
   photoSignedUrl: string | null
+  verification_status: string | null
   profiles: { full_name: string | null } | null
 }
 
@@ -289,20 +290,41 @@ function DoctorCard({ doctor }: { doctor: Doctor }) {
           <DoctorAvatar specialty={doctor.specialty} size={80} />
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h3
-            style={{
-              fontFamily: 'var(--font-plus-jakarta)',
-              fontWeight: 600,
-              fontSize: '16px',
-              color: 'var(--md-text)',
-              margin: 0,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Dr. {name}
-          </h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <h3
+              style={{
+                fontFamily: 'var(--font-plus-jakarta)',
+                fontWeight: 600,
+                fontSize: '16px',
+                color: 'var(--md-text)',
+                margin: 0,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              Dr. {name}
+            </h3>
+            {doctor.verification_status === 'verified' && (
+              <span
+                title="Verified Professional"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: '18px',
+                  height: '18px',
+                  borderRadius: '50%',
+                  background: '#72B89A',
+                  flexShrink: 0,
+                }}
+              >
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                  <path d="M2 5l2 2 4-4" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+            )}
+          </div>
           <span
             style={{
               display: 'inline-block',

@@ -28,6 +28,7 @@ interface FormData {
   clinicName: string
   location: string
   yearsInPractice: string
+  npiNumber: string
   photoUrl: string | null
   bedsideManner: string
   explainsComplexConcepts: string
@@ -326,6 +327,7 @@ export default function OnboardingForm({ userId, initialFullName }: Props) {
     clinicName: '',
     location: '',
     yearsInPractice: '',
+    npiNumber: '',
     photoUrl: null,
     bedsideManner: '',
     explainsComplexConcepts: '',
@@ -526,6 +528,8 @@ export default function OnboardingForm({ userId, initialFullName }: Props) {
       patient_departure_feeling: form.patientDepartureFeeling,
       intro_video_url: form.introVideoUrl,
       additional_document_urls: form.additionalDocumentUrls,
+      npi_number: form.npiNumber.trim() || null,
+      verification_status: 'pending',
       is_published: false,
       onboarding_completed: true,
       onboarding_completed_at: new Date().toISOString(),
@@ -548,9 +552,16 @@ export default function OnboardingForm({ userId, initialFullName }: Props) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ doctorId }),
-      }).catch(() => {
-        // Non-blocking — dashboard will show 'pending' if this fails to reach the server
-      })
+      }).catch(() => {})
+    }
+
+    // Trigger NPI verification — fire and forget, sets verification_status + is_published if matched
+    if (doctorId) {
+      fetch('/api/verify-npi', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ doctorId }),
+      }).catch(() => {})
     }
 
     router.push('/dashboard')
@@ -646,6 +657,21 @@ export default function OnboardingForm({ userId, initialFullName }: Props) {
             onChange={(e) => set('yearsInPractice', e.target.value)}
             placeholder="12"
             style={{ maxWidth: '120px' }}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="npiNumber" style={labelStyle}>
+            NPI number <span style={{ color: '#B0A89E', fontWeight: 400, textTransform: 'none', letterSpacing: 0 }}>(US doctors — optional but speeds up verification)</span>
+          </label>
+          <p style={promptStyle}>Your 10-digit National Provider Identifier. We&apos;ll verify it against the public NPI Registry to automatically approve your profile.</p>
+          <StyledInput
+            id="npiNumber"
+            value={form.npiNumber}
+            onChange={(e) => set('npiNumber', e.target.value.replace(/\D/g, '').slice(0, 10))}
+            placeholder="1234567890"
+            inputMode="numeric"
+            style={{ maxWidth: '180px' }}
           />
         </div>
 
