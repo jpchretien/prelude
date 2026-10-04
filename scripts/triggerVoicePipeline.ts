@@ -23,7 +23,7 @@ config({ path: path.resolve(process.cwd(), '.env.local') })
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
-const DOCTOR_ID = 'REDACTED_TEST_DOCTOR_ID' // test doctor
+const DOCTOR_ID = process.env.TEST_DOCTOR_ID!
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
