@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 
 config({ path: path.resolve(process.cwd(), '.env.local') })
 
-const DOCTOR_ID = 'REDACTED_TEST_DOCTOR_ID'
+const DOCTOR_ID = process.env.TEST_DOCTOR_ID!
 
 async function main() {
   const supabase = createClient(
