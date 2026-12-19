@@ -8,6 +8,14 @@ Built solo in two weeks in April 2026, spec-first with AI coding agents.
 
 > Development is currently paused after completing most of the core build (Phases 1 to 4, with Phase 5 in progress).
 
+## Screenshots
+
+| Landing page | Find a doctor |
+|---|---|
+| ![Landing page](docs/screenshots/landing.png) | ![Find a doctor](docs/screenshots/find-a-doctor.png) |
+| **Doctor profile** | **Chat with the doctor's AI persona** |
+| ![Doctor profile](docs/screenshots/doctor-profile.png) | ![Chat](docs/screenshots/chat.png) |
+
 ## How it works
 
 **For doctors:** A five-step onboarding flow captures what makes them who they are as a clinician: bedside manner, how they explain complex diagnoses, how they handle anxious patients, what a first visit looks like, and an intro video. Their credentials are verified against the national NPI registry.
