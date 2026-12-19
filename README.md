@@ -4,6 +4,8 @@
 
 Many patients put off care because walking in to see a stranger feels like a leap. Prelude lets doctors create an AI version of themselves, built from their own communication style, philosophy of care, and voice, so a hesitant patient can have a real conversation with them before ever booking a visit.
 
+Built solo in two weeks in April 2026, spec-first with AI coding agents.
+
 > Development is currently paused after completing most of the core build (Phases 1 to 4, with Phase 5 in progress).
 
 ## How it works
@@ -34,9 +36,9 @@ Many patients put off care because walking in to see a stranger feels like a lea
 - All service keys are server-side only
 - Onboarding blocks any upload containing patient health information (PHI)
 
-## Build phases
+## How I built it: spec-first with coding agents
 
-Before writing any code for a phase, I wrote a spec for it (the `CLAUDE*.md` files) covering scope, schema, security rules, what not to build yet, and a clear definition of done. I then built each phase with Claude Code against that spec.
+Before writing any code for a phase, I wrote a spec for it (the `CLAUDE*.md` files) covering scope, schema, security rules, what not to build yet, and a clear definition of done. Claude Code then built each phase against that spec. The specs, not the prompts, carried the intent: they told the agent what to build, what to leave alone, and how to know when it was finished.
 
 | Phase | What was built |
 |---|---|
